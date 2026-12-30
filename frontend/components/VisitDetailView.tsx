@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -25,8 +26,17 @@ import {
   formatDisplayDate,
   formatDisplayDateTime,
 } from '@/lib/format';
-import { buildOpenStreetMapEmbedUrl } from '@/lib/maps';
+import { resolveGoogleMapsUrl } from '@/lib/maps';
 import type { SiteVisitDetail } from '@/lib/types';
+
+const OsmMapPreview = dynamic(() => import('./OsmMapPreview'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[180px] w-full items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-xs text-gray-500">
+      Loading OpenStreetMap preview...
+    </div>
+  ),
+});
 
 interface VisitDetailViewProps {
   id: string;
@@ -66,16 +76,24 @@ export function VisitDetailView({ id }: VisitDetailViewProps) {
     void loadDetail();
   }, [loadDetail]);
 
+  const googleMapsUrl = visit
+    ? resolveGoogleMapsUrl(
+        visit.google_maps_link,
+        visit.latitude,
+        visit.longitude
+      )
+    : '';
+
   const handleCopyMapLink = useCallback(async () => {
-    if (!visit?.google_maps_link) return;
+    if (!googleMapsUrl) return;
     try {
-      await navigator.clipboard.writeText(visit.google_maps_link);
+      await navigator.clipboard.writeText(googleMapsUrl);
       setCopiedMap(true);
-      setTimeout(() => setCopiedMap(false), 2000);
+      setTimeout(() => setCopiedMap(false), 2500);
     } catch {
       // Ignore clipboard failures
     }
-  }, [visit?.google_maps_link]);
+  }, [googleMapsUrl]);
 
   return (
     <div className="space-y-4 px-4 pt-4 pb-4 sm:px-5 sm:pt-5">
@@ -215,10 +233,10 @@ export function VisitDetailView({ id }: VisitDetailViewProps) {
             </dl>
           </section>
 
-          {/* OpenStreetMap Location Card */}
+          {/* GPS Location Card (Leaflet OpenStreetMap preview + Google Maps link) */}
           <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-field space-y-2.5">
             <h3 className="text-sm font-bold text-gray-900">
-              GPS Location (OpenStreetMap)
+              GPS Location
             </h3>
 
             {visit.latitude !== null && visit.longitude !== null && (
@@ -226,30 +244,23 @@ export function VisitDetailView({ id }: VisitDetailViewProps) {
                 <p className="rounded-lg border border-brand-200/80 bg-brand-50/70 px-3 py-1.5 text-xs font-medium text-brand-900 tabular-nums">
                   GPS: {visit.latitude.toFixed(6)}, {visit.longitude.toFixed(6)}
                 </p>
-                <div className="overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
-                  <iframe
-                    title="OpenStreetMap location preview"
-                    src={buildOpenStreetMapEmbedUrl(
-                      visit.latitude,
-                      visit.longitude
-                    )}
-                    loading="lazy"
-                    referrerPolicy="no-referrer-when-downgrade"
-                    className="block h-[180px] w-full border-0"
-                  />
-                </div>
+                <OsmMapPreview
+                  latitude={visit.latitude}
+                  longitude={visit.longitude}
+                  heightClassName="h-[180px]"
+                />
               </>
             )}
 
             <div className="flex items-center gap-2">
               <a
-                href={visit.google_maps_link}
+                href={googleMapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-800"
               >
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                Open in OpenStreetMap
+                Open in Google Maps
               </a>
               <button
                 type="button"
@@ -269,6 +280,16 @@ export function VisitDetailView({ id }: VisitDetailViewProps) {
                 )}
               </button>
             </div>
+
+            {copiedMap && (
+              <p
+                role="status"
+                className="flex items-center gap-1.5 text-xs font-medium text-brand-700"
+              >
+                <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Google Maps link copied</span>
+              </p>
+            )}
           </section>
 
           {/* Site Photographs Card */}
@@ -324,7 +345,6 @@ export function VisitDetailView({ id }: VisitDetailViewProps) {
         </div>
       ) : null}
 
-      {/* Full-screen photo preview modal */}
       {activePhotoUrl && (
         <div
           role="dialog"

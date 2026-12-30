@@ -140,7 +140,7 @@ npm run build
 1. **Date of Visit** (required, defaults to today)
 2. **Lead Owner** (required)
 3. **Location** (required)
-4. **OpenStreetMap GPS Link** (required, no API key needed — GPS capture, embedded map preview, open, and copy)
+4. **Google Maps GPS Link** (required — Leaflet OpenStreetMap preview only; saved, opened, and copied link is Google Maps `https://www.google.com/maps?q=LAT,LNG`)
 5. **Customer Name (if known)** (optional)
 6. **Mobile Number (if known)** (optional, numeric keyboard, validated when provided)
 7. **Hotel / Property Name (if known)** (optional)

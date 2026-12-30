@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import {
   Check,
   Copy,
@@ -11,12 +12,20 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import {
-  buildOpenStreetMapEmbedUrl,
-  buildOpenStreetMapUrl,
-  extractCoordinatesFromOpenStreetMapUrl,
-  isValidOpenStreetMapUrl,
+  buildGoogleMapsUrl,
+  extractCoordinatesFromGoogleMapsUrl,
+  isValidGoogleMapsUrl,
   roundCoordinate,
 } from '@/lib/maps';
+
+const OsmMapPreview = dynamic(() => import('./OsmMapPreview'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[190px] w-full items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-xs text-gray-500">
+      Loading OpenStreetMap preview...
+    </div>
+  ),
+});
 
 interface GpsLocationFieldProps {
   value: string;
@@ -53,13 +62,16 @@ export function GpsLocationField({
     };
   }, []);
 
-  const hasValidLink = isValidOpenStreetMapUrl(value);
+  const hasValidLink = isValidGoogleMapsUrl(value);
 
   const handleInputChange = useCallback(
     (nextUrl: string) => {
       setGeoError(null);
       setAccuracyMeters(null);
-      const parsedCoords = extractCoordinatesFromOpenStreetMapUrl(nextUrl);
+      setCopied(false);
+      // Extract coordinates for the OpenStreetMap preview while preserving
+      // the user's exact pasted Google Maps URL for saving.
+      const parsedCoords = extractCoordinatesFromGoogleMapsUrl(nextUrl);
       onChange({
         google_maps_link: nextUrl,
         latitude: parsedCoords?.latitude ?? null,
@@ -72,10 +84,11 @@ export function GpsLocationField({
   const handleGetCurrentLocation = useCallback(() => {
     if (disabled || locating) return;
     setGeoError(null);
+    setCopied(false);
 
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setGeoError(
-        'Geolocation is not supported on this device or browser. Please paste an OpenStreetMap link manually.'
+        'Geolocation is not supported on this device or browser. Please paste a Google Maps link manually.'
       );
       return;
     }
@@ -85,7 +98,7 @@ export function GpsLocationField({
       (position) => {
         const lat = roundCoordinate(position.coords.latitude);
         const lng = roundCoordinate(position.coords.longitude);
-        const osmUrl = buildOpenStreetMapUrl(lat, lng);
+        const googleMapsUrl = buildGoogleMapsUrl(lat, lng);
 
         setAccuracyMeters(
           Number.isFinite(position.coords.accuracy)
@@ -94,7 +107,7 @@ export function GpsLocationField({
         );
         setLocating(false);
         onChange({
-          google_maps_link: osmUrl,
+          google_maps_link: googleMapsUrl,
           latitude: lat,
           longitude: lng,
         });
@@ -103,19 +116,19 @@ export function GpsLocationField({
         setLocating(false);
         if (err.code === err.PERMISSION_DENIED) {
           setGeoError(
-            'Location permission denied. Enable location access in your browser settings, or paste an OpenStreetMap link.'
+            'Location permission denied. Enable location access in your browser settings, or paste a Google Maps link.'
           );
         } else if (err.code === err.POSITION_UNAVAILABLE) {
           setGeoError(
-            'Unable to determine GPS position right now. Try moving outdoors or paste an OpenStreetMap link.'
+            'Unable to determine GPS position right now. Try moving outdoors or paste a Google Maps link.'
           );
         } else if (err.code === err.TIMEOUT) {
           setGeoError(
-            'Location request timed out. Please try again or paste an OpenStreetMap link.'
+            'Location request timed out. Please try again or paste a Google Maps link.'
           );
         } else {
           setGeoError(
-            'Could not capture your location. Please try again or paste an OpenStreetMap link.'
+            'Could not capture your location. Please try again or paste a Google Maps link.'
           );
         }
       },
@@ -129,7 +142,7 @@ export function GpsLocationField({
 
   const handleCopyLink = useCallback(async () => {
     const text = value.trim();
-    if (!text) return;
+    if (!text || !hasValidLink) return;
 
     try {
       if (navigator.clipboard?.writeText) {
@@ -150,18 +163,18 @@ export function GpsLocationField({
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
       }
-      copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2500);
     } catch {
       setGeoError('Could not copy automatically. Please copy the link manually.');
     }
-  }, [value]);
+  }, [hasValidLink, value]);
 
   const displayError = error || geoError;
 
   return (
     <div className="space-y-2" id="field-google_maps_link">
       <label htmlFor="google_maps_link" className="field-label">
-        4. OpenStreetMap GPS Link <span className="text-red-600">*</span>
+        4. Google Maps GPS Link <span className="text-red-600">*</span>
       </label>
 
       <div className="relative">
@@ -175,7 +188,7 @@ export function GpsLocationField({
           type="url"
           inputMode="url"
           autoComplete="off"
-          placeholder="https://www.openstreetmap.org/?mlat=...&mlon=..."
+          placeholder="https://www.google.com/maps?q=..."
           value={value}
           onChange={(e) => handleInputChange(e.target.value)}
           disabled={disabled}
@@ -212,7 +225,7 @@ export function GpsLocationField({
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm font-medium text-gray-700 shadow-field transition-colors hover:bg-gray-50 active:bg-gray-100"
-              aria-label="Open OpenStreetMap link in a new tab"
+              aria-label="Open Google Maps link"
             >
               <ExternalLink className="h-4 w-4" aria-hidden="true" />
               <span>Open</span>
@@ -223,7 +236,7 @@ export function GpsLocationField({
               onClick={handleCopyLink}
               disabled={disabled}
               className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm font-medium text-gray-700 shadow-field transition-colors hover:bg-gray-50 active:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
-              aria-label="Copy OpenStreetMap link"
+              aria-label="Copy Google Maps link"
             >
               {copied ? (
                 <>
@@ -244,9 +257,19 @@ export function GpsLocationField({
         )}
       </div>
 
+      {copied && (
+        <p
+          role="status"
+          className="flex items-center gap-1.5 text-xs font-medium text-brand-700"
+        >
+          <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Google Maps link copied</span>
+        </p>
+      )}
+
       {latitude !== null && longitude !== null && (
         <div className="space-y-2 pt-0.5">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-brand-200/80 bg-brand-50/70 px-3 py-1.5 text-xs font-medium text-brand-900">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-brand-200/80 bg-brand-50/70 px-3 py-1.5 text-xs font-medium text-brand-900 tabular-nums">
             <span>
               GPS: {latitude.toFixed(6)}, {longitude.toFixed(6)}
             </span>
@@ -254,15 +277,7 @@ export function GpsLocationField({
               <span className="text-brand-700">(&plusmn;{accuracyMeters} m)</span>
             )}
           </p>
-          <div className="overflow-hidden rounded-xl border border-gray-200 bg-gray-50 shadow-field">
-            <iframe
-              title="OpenStreetMap location preview"
-              src={buildOpenStreetMapEmbedUrl(latitude, longitude)}
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              className="block h-[180px] w-full border-0"
-            />
-          </div>
+          <OsmMapPreview latitude={latitude} longitude={longitude} />
         </div>
       )}
 

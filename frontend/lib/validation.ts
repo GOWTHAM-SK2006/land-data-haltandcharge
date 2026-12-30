@@ -1,4 +1,4 @@
-import { isValidOpenStreetMapUrl } from './maps';
+import { isValidGoogleMapsUrl } from './maps';
 import type {
   LocalPhoto,
   SiteVisitFormErrors,
@@ -82,13 +82,13 @@ export function validateSiteVisitForm(
     errors.location = 'Location must be 300 characters or fewer.';
   }
 
-  // 4. OpenStreetMap GPS Link
+  // 4. Google Maps GPS Link (OpenStreetMap is strictly preview-only)
   if (!values.google_maps_link.trim()) {
     errors.google_maps_link =
-      'Paste an OpenStreetMap link or tap "Get Current Location".';
-  } else if (!isValidOpenStreetMapUrl(values.google_maps_link)) {
+      'Paste a Google Maps link or tap "Get Current Location".';
+  } else if (!isValidGoogleMapsUrl(values.google_maps_link)) {
     errors.google_maps_link =
-      'Enter a valid OpenStreetMap URL or tap "Get Current Location".';
+      'Enter a valid Google Maps URL (not an OpenStreetMap link) or tap "Get Current Location".';
   }
 
   // 5. Customer Name (optional)
