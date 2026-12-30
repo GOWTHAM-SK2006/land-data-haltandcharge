@@ -3,8 +3,8 @@ import { User } from 'lucide-react';
 
 export function Header() {
   return (
-    <header className="sticky top-0 z-20 border-b border-gray-200/80 bg-white/95 backdrop-blur-sm sm:rounded-t-2xl">
-      <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+    <header className="sticky top-0 z-20 border-b border-gray-200/80 bg-white/95 backdrop-blur-sm lg:hidden">
+      <div className="flex items-center justify-between gap-3 px-4 py-3">
         <Link
           href="/"
           className="flex min-w-0 items-center gap-2.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-700/30"
@@ -18,10 +18,10 @@ export function Header() {
             />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-[15px] font-bold tracking-[-0.01em] text-gray-900 leading-tight">
+            <p className="truncate text-[15px] font-bold tracking-[-0.015em] text-gray-900 leading-tight">
               Halt &amp; Charge
             </p>
-            <p className="mt-0.5 truncate text-[11px] font-medium text-brand-700 leading-tight">
+            <p className="mt-0.5 truncate text-[11px] font-semibold text-brand-700 leading-tight">
               Site Visit Tracker
             </p>
           </div>

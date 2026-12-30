@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, useCallback } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
   Camera,
@@ -8,6 +9,7 @@ import {
   ImagePlus,
   X,
 } from 'lucide-react';
+import { FAST_EASE } from './MotionPrimitives';
 import type { LocalPhoto } from '@/lib/types';
 import {
   MAX_PHOTO_BYTES,
@@ -181,46 +183,58 @@ export function PhotoUploadField({
           role="list"
           aria-label="Selected site photographs"
         >
-          {photos.map((photo, index) => (
-            <div
-              key={photo.id}
-              role="listitem"
-              className="group relative aspect-square overflow-hidden rounded-xl border border-gray-200 bg-gray-100 shadow-field"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={photo.previewUrl}
-                alt={`Site photograph ${index + 1}`}
-                className="h-full w-full object-cover"
-              />
-
-              <button
-                type="button"
-                onClick={() => onRemovePhoto(photo.id)}
-                disabled={disabled}
-                aria-label={`Remove photograph ${index + 1}`}
-                className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-gray-900/75 text-white shadow-sm backdrop-blur-[2px] transition-colors hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-white disabled:cursor-not-allowed disabled:opacity-50"
+          <AnimatePresence initial={false}>
+            {photos.map((photo, index) => (
+              <motion.div
+                key={photo.id}
+                layout
+                role="listitem"
+                initial={{ opacity: 0, scale: 0.92 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.88 }}
+                transition={{ duration: 0.18, ease: FAST_EASE }}
+                className="group relative aspect-square overflow-hidden rounded-xl border border-gray-200 bg-gray-100 shadow-field"
               >
-                <X className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
-              </button>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={photo.previewUrl}
+                  alt={`Site photograph ${index + 1}`}
+                  decoding="async"
+                  className="h-full w-full object-cover"
+                />
 
-              {photo.uploadedPath && (
-                <span
-                  className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-brand-700 text-white shadow-sm"
-                  title="Uploaded"
-                  aria-label="Uploaded to storage"
+                <button
+                  type="button"
+                  onClick={() => onRemovePhoto(photo.id)}
+                  disabled={disabled}
+                  aria-label={`Remove photograph ${index + 1}`}
+                  className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-gray-900/75 text-white shadow-sm backdrop-blur-[2px] transition-colors hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-white disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
-                </span>
-              )}
+                  <X className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+                </button>
 
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 to-transparent px-2 pb-1.5 pt-4">
-                <p className="truncate text-[10px] font-medium text-white">
-                  {formatFileSize(photo.file.size)}
-                </p>
-              </div>
-            </div>
-          ))}
+                {photo.uploadedPath && (
+                  <span
+                    className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-brand-700 text-white shadow-sm"
+                    title="Uploaded"
+                    aria-label="Uploaded to storage"
+                  >
+                    <Check
+                      className="h-3.5 w-3.5"
+                      strokeWidth={2.5}
+                      aria-hidden="true"
+                    />
+                  </span>
+                )}
+
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 to-transparent px-2 pb-1.5 pt-4">
+                  <p className="truncate text-[10px] font-medium text-white">
+                    {formatFileSize(photo.file.size)}
+                  </p>
+                </div>
+              </motion.div>
+            ))}
+          </AnimatePresence>
         </div>
       )}
 

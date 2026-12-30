@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
   Building2,
@@ -311,9 +312,17 @@ export function SiteVisitForm() {
     <form
       onSubmit={handleSubmit}
       noValidate
-      className="flex flex-1 flex-col justify-between"
+      className="flex flex-1 flex-col justify-between lg:mx-auto lg:w-full lg:max-w-2xl lg:overflow-hidden lg:rounded-2xl lg:border lg:border-gray-200/90 lg:bg-white lg:shadow-card"
     >
-      <div className="space-y-6 px-4 pt-5 pb-8 sm:px-6 sm:pt-6">
+      <div className="space-y-6 px-4 pt-5 pb-8 sm:px-6 sm:pt-6 lg:p-7">
+        <div className="hidden lg:block lg:border-b lg:border-gray-100 lg:pb-4">
+          <h1 className="text-xl font-bold tracking-[-0.02em] text-gray-900">
+            New Site Visit
+          </h1>
+          <p className="mt-0.5 text-sm text-gray-500">
+            Capture visit details, GPS location, photographs, and site potential score.
+          </p>
+        </div>
         {/* 1. Date of Visit */}
         <div className="space-y-2" id="field-visit_date">
           <label htmlFor="visit_date" className="field-label">
@@ -680,13 +689,20 @@ export function SiteVisitForm() {
 
 function FieldError({ id, message }: { id: string; message: string }) {
   return (
-    <p
-      id={id}
-      role="alert"
-      className="flex items-start gap-1.5 text-xs font-medium text-red-700"
-    >
-      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span>{message}</span>
-    </p>
+    <AnimatePresence initial={false}>
+      <motion.p
+        key={message}
+        id={id}
+        role="alert"
+        initial={{ opacity: 0, y: -3 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -3 }}
+        transition={{ duration: 0.16 }}
+        className="flex items-start gap-1.5 text-xs font-medium text-red-700"
+      >
+        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>{message}</span>
+      </motion.p>
+    </AnimatePresence>
   );
 }

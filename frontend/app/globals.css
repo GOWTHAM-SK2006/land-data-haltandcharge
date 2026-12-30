@@ -6,17 +6,19 @@
   html {
     -webkit-tap-highlight-color: transparent;
     scroll-behavior: smooth;
+    text-rendering: optimizeLegibility;
   }
 
   body {
     background-color: #ffffff;
     color: #111827;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overflow-x: clip;
   }
 
-  @media (min-width: 640px) {
+  @media (min-width: 1024px) {
     body {
-      background-color: #f4f7f5;
+      background-color: #f6f8f7;
     }
   }
 
@@ -25,11 +27,17 @@
     appearance: none;
     -webkit-appearance: none;
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
 }
 
 @layer components {
   .field-input {
-    @apply w-full min-h-[48px] rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-base text-gray-900 placeholder:text-gray-400 shadow-field transition-colors duration-150 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/15 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500;
+    @apply w-full min-h-[48px] rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-base text-gray-900 placeholder:text-gray-400 shadow-field transition-[border-color,box-shadow,background-color] duration-150 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/15 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500;
   }
 
   .field-input-error {
@@ -48,6 +56,7 @@
     accent-color: #15803d;
     touch-action: pan-y;
     cursor: pointer;
+    transition: opacity 150ms ease;
   }
 
   .potential-slider:focus-visible {
@@ -63,7 +72,13 @@
     border-radius: 9999px;
     background-color: #15803d;
     border: 3px solid #ffffff;
-    box-shadow: 0 1px 4px rgba(17, 24, 39, 0.25), 0 0 0 1px rgba(21, 128, 61, 0.2);
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(21, 128, 61, 0.2);
+    transition: transform 150ms ease, box-shadow 150ms ease;
+  }
+
+  .potential-slider:active::-webkit-slider-thumb {
+    transform: scale(1.08);
+    box-shadow: 0 2px 8px rgba(21, 128, 61, 0.32), 0 0 0 4px rgba(21, 128, 61, 0.14);
   }
 
   .potential-slider::-moz-range-thumb {
@@ -72,7 +87,12 @@
     border-radius: 9999px;
     background-color: #15803d;
     border: 3px solid #ffffff;
-    box-shadow: 0 1px 4px rgba(17, 24, 39, 0.25), 0 0 0 1px rgba(21, 128, 61, 0.2);
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(21, 128, 61, 0.2);
+    transition: transform 150ms ease, box-shadow 150ms ease;
+  }
+
+  .potential-slider:active::-moz-range-thumb {
+    transform: scale(1.08);
   }
 
   .potential-slider:disabled {

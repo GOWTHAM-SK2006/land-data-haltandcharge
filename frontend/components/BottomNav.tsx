@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { motion } from 'framer-motion';
 import { FileDown, Home, PlusCircle, Users } from 'lucide-react';
+import { FAST_EASE } from './MotionPrimitives';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Home', icon: Home },
@@ -17,7 +19,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Primary navigation"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200/90 bg-white/95 shadow-footer backdrop-blur-sm pb-[env(safe-area-inset-bottom)] sm:mx-auto sm:max-w-lg sm:rounded-b-2xl sm:border-x"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200/90 bg-white/95 shadow-footer backdrop-blur-sm pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <div className="mx-auto grid max-w-lg grid-cols-4">
         {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
@@ -37,16 +39,25 @@ export function BottomNav() {
                   : 'text-gray-500 hover:text-gray-800 active:text-brand-700'
               }`}
             >
-              <span
-                className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
-                  isActive ? 'bg-brand-50 text-brand-700' : ''
-                }`}
-              >
-                <Icon
-                  className="h-[19px] w-[19px]"
-                  strokeWidth={isActive ? 2.3 : 1.9}
-                  aria-hidden="true"
-                />
+              <span className="relative flex h-7 w-12 items-center justify-center">
+                {isActive && (
+                  <motion.span
+                    layoutId="mobile-nav-pill"
+                    transition={{ duration: 0.2, ease: FAST_EASE }}
+                    className="absolute inset-0 rounded-full bg-brand-50"
+                  />
+                )}
+                <motion.span
+                  animate={isActive ? { scale: 1.06 } : { scale: 1 }}
+                  transition={{ duration: 0.16, ease: FAST_EASE }}
+                  className="relative z-10 flex items-center justify-center"
+                >
+                  <Icon
+                    className="h-[19px] w-[19px]"
+                    strokeWidth={isActive ? 2.3 : 1.9}
+                    aria-hidden="true"
+                  />
+                </motion.span>
               </span>
               <span className="truncate leading-none">{label}</span>
             </Link>

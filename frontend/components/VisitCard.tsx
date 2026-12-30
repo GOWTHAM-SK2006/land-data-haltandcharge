@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import Link from 'next/link';
 import {
   Building2,
@@ -16,7 +17,7 @@ interface VisitCardProps {
   ctaLabel?: string;
 }
 
-export function VisitCard({
+export const VisitCard = memo(function VisitCard({
   visit,
   ctaLabel = 'View Lead Details',
 }: VisitCardProps) {
@@ -32,7 +33,7 @@ export function VisitCard({
   const category = score !== null ? getPotentialScoreCategory(score) : null;
 
   return (
-    <article className="rounded-2xl border border-gray-200/90 bg-white p-3.5 shadow-field transition-colors hover:border-brand-200">
+    <article className="rounded-2xl border border-gray-200/90 bg-white p-3.5 shadow-card transition-[border-color,box-shadow,transform] duration-150 hover:border-brand-200 hover:shadow-card-hover">
       <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
@@ -66,17 +67,23 @@ export function VisitCard({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-medium text-gray-500">
-        <span className="inline-flex items-center gap-1">
+        <span className="inline-flex items-center gap-1 tabular-nums">
           <Calendar className="h-3.5 w-3.5 text-gray-400" aria-hidden="true" />
           {formatDisplayDate(visit.visit_date)}
         </span>
         <span className="inline-flex min-w-0 items-center gap-1">
-          <UserCheck className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden="true" />
+          <UserCheck
+            className="h-3.5 w-3.5 shrink-0 text-gray-400"
+            aria-hidden="true"
+          />
           <span className="truncate max-w-[130px]">{visit.lead_owner}</span>
         </span>
         {visit.customer_name && (
           <span className="inline-flex min-w-0 items-center gap-1">
-            <User className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden="true" />
+            <User
+              className="h-3.5 w-3.5 shrink-0 text-gray-400"
+              aria-hidden="true"
+            />
             <span className="truncate max-w-[130px]">
               {visit.customer_name}
             </span>
@@ -87,7 +94,7 @@ export function VisitCard({
       {score !== null && category && (
         <div className="mt-2.5 flex items-center gap-2">
           <span
-            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${category.badgeClassName}`}
+            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums transition-colors duration-150 ${category.badgeClassName}`}
           >
             {score}% &middot; {category.label}
           </span>
@@ -105,4 +112,4 @@ export function VisitCard({
       </div>
     </article>
   );
-}
+});

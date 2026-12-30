@@ -34,7 +34,7 @@ export function PotentialScoreField({
             {score}%
           </span>
           <span
-            className={`inline-flex shrink-0 items-center rounded-full border px-3 py-1 text-xs font-semibold ${category.badgeClassName}`}
+            className={`inline-flex shrink-0 items-center rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-200 ${category.badgeClassName}`}
           >
             {category.label}
           </span>

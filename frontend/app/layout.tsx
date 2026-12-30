@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from 'next';
+import { MotionProvider } from '@/components/MotionPrimitives';
 import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Halt & Charge | Site Visit Tracker',
   description:
-    'Mobile-first Halt & Charge site visit dashboard, OpenStreetMap GPS capture, site photograph uploads, and reports.',
+    'Mobile-first Halt & Charge site visit dashboard, Leads management, OpenStreetMap + Google Maps GPS capture, photo uploads, and branded PDF reports.',
   icons: {
     icon: '/logo.jpg',
     apple: '/logo.jpg',
@@ -26,7 +27,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="font-sans antialiased text-gray-900">{children}</body>
+      <body className="font-sans antialiased text-gray-900">
+        <MotionProvider>{children}</MotionProvider>
+      </body>
     </html>
   );
 }
