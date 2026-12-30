@@ -7,13 +7,14 @@ dotenv.config({ path: path.join(backendRoot, '.env') });
 dotenv.config();
 
 const DEFAULT_PORT = 3000;
+const DEFAULT_PG_PORT = 5432;
 const DEFAULT_BUCKET = 'site-visit-photos';
 
-function parsePort(raw: string | undefined): number {
-  if (!raw) return DEFAULT_PORT;
-  const parsed = Number.parseInt(raw, 10);
+function parsePort(raw: string | undefined, fallback: number): number {
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw.trim(), 10);
   if (!Number.isFinite(parsed) || parsed < 1 || parsed > 65535) {
-    return DEFAULT_PORT;
+    return fallback;
   }
   return parsed;
 }
@@ -36,14 +37,27 @@ const supabaseUrl = (process.env.SUPABASE_URL?.trim() ?? '').replace(/\/+$/, '')
 const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '';
 const databaseUrl = process.env.DATABASE_URL?.trim() ?? '';
 
+const pgHost = process.env.PGHOST?.trim() ?? '';
+const pgPort = parsePort(process.env.PGPORT, DEFAULT_PG_PORT);
+const pgDatabase = process.env.PGDATABASE?.trim() ?? '';
+const pgUser = process.env.PGUSER?.trim() ?? '';
+const pgPassword = process.env.PGPASSWORD ?? '';
+
 export const env = {
-  port: parsePort(process.env.PORT),
+  port: parsePort(process.env.PORT, DEFAULT_PORT),
   host: process.env.HOST?.trim() || '0.0.0.0',
   nodeEnv: process.env.NODE_ENV ?? 'development',
   serveFrontend: process.env.SERVE_FRONTEND !== 'false',
   supabaseUrl,
   supabaseServiceRoleKey,
   databaseUrl,
+  pg: {
+    host: pgHost,
+    port: pgPort,
+    database: pgDatabase,
+    user: pgUser,
+    password: pgPassword,
+  },
   storageBucket: process.env.SUPABASE_STORAGE_BUCKET?.trim() || DEFAULT_BUCKET,
   corsOrigins: parseCorsOrigins(process.env.CORS_ORIGIN),
   maxPhotoBytes: 10 * 1024 * 1024, // 10 MB per photograph
@@ -75,6 +89,46 @@ export function isSupabaseConfigured(): boolean {
   }
 }
 
+export function isPostgresConfigured(): boolean {
+  if (
+    env.pg.host &&
+    env.pg.database &&
+    env.pg.user &&
+    env.pg.password &&
+    !env.pg.password.includes('[YOUR-DATABASE-PASSWORD]')
+  ) {
+    return true;
+  }
+
+  if (
+    env.databaseUrl &&
+    !env.databaseUrl.includes('[YOUR-DATABASE-PASSWORD]')
+  ) {
+    try {
+      const parsed = new URL(env.databaseUrl);
+      return (
+        parsed.protocol === 'postgres:' || parsed.protocol === 'postgresql:'
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
+
+export type DatabaseMode = 'supabase-sdk' | 'postgres' | 'unconfigured';
+
+export function getDatabaseMode(): DatabaseMode {
+  if (isSupabaseConfigured()) {
+    return 'supabase-sdk';
+  }
+  if (isPostgresConfigured()) {
+    return 'postgres';
+  }
+  return 'unconfigured';
+}
+
 export function isDirectSupabaseDbUrl(rawUrl: string): boolean {
   if (!rawUrl || rawUrl.includes('[YOUR-DATABASE-PASSWORD]')) {
     return false;
@@ -85,4 +139,8 @@ export function isDirectSupabaseDbUrl(rawUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function isDirectSupabaseHost(hostname: string): boolean {
+  return /^db\.[a-z0-9]+\.supabase\.co$/i.test(hostname.trim());
 }

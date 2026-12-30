@@ -76,6 +76,24 @@ ALTER TABLE public.site_visits ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON TABLE public.site_visits FROM anon, authenticated;
 
+-- 3b. Binary photo fallback table used when connecting via PG* credentials
+-- without SUPABASE_SERVICE_ROLE_KEY.
+CREATE TABLE IF NOT EXISTS public.site_visit_photos (
+  path TEXT PRIMARY KEY,
+  submission_id UUID NOT NULL,
+  content_type TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
+  data BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_site_visit_photos_submission_id
+  ON public.site_visit_photos (submission_id);
+
+ALTER TABLE public.site_visit_photos ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE public.site_visit_photos FROM anon, authenticated;
+
 -- 4. Create the private Supabase Storage bucket for site photographs
 INSERT INTO storage.buckets (
   id,

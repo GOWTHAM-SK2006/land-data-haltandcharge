@@ -57,13 +57,16 @@ Land-data/
 Both `frontend/` and `backend/` deploy together automatically on every push to `main`:
 
 1. Create a **single Railway service** connected to this GitHub repository (leave **Root Directory** as default `/` — repo root).
-2. Add only these **3 Variables** in Railway (do **not** set `PORT`, `CORS_ORIGIN`, or `NEXT_PUBLIC_API_URL` — Railway injects `PORT` and the app uses same-origin `/api`):
+2. Add **either** set of variables in Railway (do **not** set `PORT`, `CORS_ORIGIN`, or `NEXT_PUBLIC_API_URL`):
 
-```env
-SUPABASE_URL=https://udvcwruveabwcwmrqevt.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=<your-service-role-secret-key>
-SUPABASE_STORAGE_BUCKET=site-visit-photos
-```
+   - **Option A — PostgreSQL variables only (no `SUPABASE_SERVICE_ROLE_KEY` required):**
+     `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` (tables `public.site_visits` and `public.site_visit_photos` are auto-created if missing). If Railway reports `ENETUNREACH`, switch `PGHOST` and `PGUSER` to Supabase's **Session pooler** values.
+   - **Option B — Supabase HTTPS SDK (uses `site-visit-photos` Storage bucket):**
+     ```env
+     SUPABASE_URL=https://udvcwruveabwcwmrqevt.supabase.co
+     SUPABASE_SERVICE_ROLE_KEY=<your-service-role-secret-key>
+     SUPABASE_STORAGE_BUCKET=site-visit-photos
+     ```
 
 3. Railway automatically builds the multi-stage [`Dockerfile`](Dockerfile) (`builder: "DOCKERFILE"` in [`railway.json`](railway.json)), runs `node backend/dist/server.js` as a non-root `node` user, and checks `GET /api/health`.
 4. Generate a public domain in Railway — both the mobile UI (`/`) and REST API (`/api/*`) work on that single HTTPS URL with zero CORS configuration.

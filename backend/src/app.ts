@@ -1,7 +1,7 @@
 import express, { type Express, type Request, type Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import { env, isSupabaseConfigured, normalizeOrigin } from './config/env';
+import { env, getDatabaseMode, normalizeOrigin } from './config/env';
 import { createSiteVisitRouter } from './routes/siteVisit.routes';
 import {
   errorHandler,
@@ -67,9 +67,11 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use('/api', express.json({ limit: '256kb' }));
 
   app.get('/api/health', (_req, res) => {
+    const databaseMode = getDatabaseMode();
     res.status(200).json({
       status: 'ok',
-      supabaseConfigured: isSupabaseConfigured(),
+      supabaseConfigured: databaseMode !== 'unconfigured',
+      databaseMode,
       bucket: env.storageBucket,
     });
   });

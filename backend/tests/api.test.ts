@@ -11,8 +11,10 @@ import {
 import { detectImageSignature } from '../src/services/storage.service';
 import {
   isDirectSupabaseDbUrl,
+  isDirectSupabaseHost,
   normalizeOrigin,
 } from '../src/config/env';
+import { mapPgError } from '../src/config/postgres';
 import type { StorageService } from '../src/services/storage.service';
 import type { SiteVisitService } from '../src/services/siteVisit.service';
 import type { FrontendRequestHandler } from '../src/app';
@@ -130,9 +132,27 @@ describe('Site Visit Tracker REST API', () => {
       assert.equal(res.status, 200);
       const body = (await res.json()) as Record<string, unknown>;
       assert.equal(body.status, 'ok');
+      assert.equal(typeof body.databaseMode, 'string');
       assert.equal('supabaseServiceRoleKey' in body, false);
       assert.equal('databaseUrl' in body, false);
+      assert.equal('pg' in body, false);
     });
+  });
+
+  it('maps PostgreSQL error codes to clear HTTP responses', () => {
+    assert.equal(mapPgError({ code: '23505' }, 'fallback').statusCode, 409);
+    const ipv6Err = mapPgError({ code: 'ENETUNREACH' }, 'fallback');
+    assert.equal(ipv6Err.statusCode, 502);
+    assert.match(ipv6Err.message, /Session pooler/i);
+    assert.equal(mapPgError({ code: '28P01' }, 'fallback').statusCode, 502);
+    assert.equal(
+      isDirectSupabaseHost('db.udvcwruveabwcwmrqevt.supabase.co'),
+      true
+    );
+    assert.equal(
+      isDirectSupabaseHost('aws-0-ap-south-1.pooler.supabase.com'),
+      false
+    );
   });
 
   it('serves Next.js routes same-origin without Helmet CSP while isolating /api 404s', async () => {

@@ -8,7 +8,7 @@ export function getSupabaseClient(): SupabaseClient {
   if (!isSupabaseConfigured()) {
     throw new AppError(
       503,
-      'Database service is not configured yet. Please set valid SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY values in backend/.env.'
+      'Database service is not configured yet. Set PGHOST/PGPORT/PGDATABASE/PGUSER/PGPASSWORD or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY.'
     );
   }
 

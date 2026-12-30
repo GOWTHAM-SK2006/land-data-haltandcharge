@@ -4,9 +4,11 @@ import { createRequire } from 'node:module';
 import { createApp, type FrontendRequestHandler } from './app';
 import {
   env,
+  getDatabaseMode,
   isDirectSupabaseDbUrl,
-  isSupabaseConfigured,
+  isDirectSupabaseHost,
 } from './config/env';
+import { closePgPool } from './config/postgres';
 
 interface NextServerInstance {
   prepare(): Promise<void>;
@@ -66,17 +68,22 @@ async function start(): Promise<void> {
 
   const server = app.listen(env.port, env.host, () => {
     const mode = nextApp ? 'Unified (Next.js + Express API)' : 'API-only';
+    const dbMode = getDatabaseMode();
     console.log(
-      `Site Visit Tracker [${mode}] listening on http://${env.host}:${env.port}`
+      `Site Visit Tracker [${mode}] listening on http://${env.host}:${env.port} (db: ${dbMode})`
     );
-    if (!isSupabaseConfigured()) {
+    if (dbMode === 'unconfigured') {
       console.warn(
-        '[Config] SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not configured. Database and storage endpoints will return 503 until configured.'
+        '[Config] Database is not configured. Set PGHOST/PGPORT/PGDATABASE/PGUSER/PGPASSWORD or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY.'
       );
     }
-    if (isDirectSupabaseDbUrl(env.databaseUrl)) {
+    if (
+      dbMode === 'postgres' &&
+      (isDirectSupabaseHost(env.pg.host) ||
+        isDirectSupabaseDbUrl(env.databaseUrl))
+    ) {
       console.warn(
-        '[Config] DATABASE_URL uses a direct db.<ref>.supabase.co host (IPv6-only). This API connects via HTTPS using SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY, which works on Railway.'
+        '[Config] PostgreSQL host uses db.<ref>.supabase.co (IPv6-only on Supabase by default). If Railway reports ENETUNREACH, switch to Supabase Session Pooler for PGHOST and PGUSER.'
       );
     }
   });
@@ -84,6 +91,7 @@ async function start(): Promise<void> {
   const shutdown = (signal: string): void => {
     console.log(`[Server] Received ${signal}. Shutting down gracefully...`);
     server.close(async () => {
+      await closePgPool();
       if (nextApp?.close) {
         await nextApp.close().catch(() => undefined);
       }

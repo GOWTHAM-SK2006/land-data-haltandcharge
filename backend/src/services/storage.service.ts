@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import { getSupabaseClient } from '../config/supabase';
-import { env } from '../config/env';
+import {
+  ensurePostgresSchema,
+  getPgPool,
+  mapPgError,
+} from '../config/postgres';
+import { env, getDatabaseMode } from '../config/env';
 import { AppError } from '../middleware/errorHandler';
 
 export interface DetectedImageType {
@@ -60,7 +65,8 @@ export function detectImageSignature(buffer: Buffer): DetectedImageType | null {
     const brand = buffer.subarray(8, 12).toString('ascii').toLowerCase();
     if (HEIC_BRANDS.has(brand)) {
       return {
-        mimeType: brand === 'mif1' || brand === 'msf1' ? 'image/heif' : 'image/heic',
+        mimeType:
+          brand === 'mif1' || brand === 'msf1' ? 'image/heif' : 'image/heic',
         extension: brand === 'mif1' || brand === 'msf1' ? 'heif' : 'heic',
       };
     }
@@ -82,63 +88,119 @@ export interface StorageService {
   verifyPhotosExist(folderId: string, paths: string[]): Promise<boolean>;
 }
 
+function validateImageFiles(files: Express.Multer.File[]) {
+  if (!files || files.length === 0) {
+    throw new AppError(400, 'Please select at least one site photograph.', {
+      site_photos: 'Upload at least one site photograph.',
+    });
+  }
+
+  if (files.length > env.maxPhotosPerRequest) {
+    throw new AppError(
+      400,
+      `You can upload up to ${env.maxPhotosPerRequest} photographs at a time.`,
+      {
+        site_photos: `You can upload up to ${env.maxPhotosPerRequest} photographs at a time.`,
+      }
+    );
+  }
+
+  return files.map((file) => {
+    if (file.size === 0) {
+      throw new AppError(400, `"${file.originalname}" is empty.`, {
+        site_photos: 'Empty image files cannot be uploaded.',
+      });
+    }
+
+    if (file.size > env.maxPhotoBytes) {
+      const limitMb = Math.round(env.maxPhotoBytes / (1024 * 1024));
+      throw new AppError(
+        413,
+        `"${file.originalname}" exceeds the ${limitMb} MB size limit.`,
+        {
+          site_photos: `Each photograph must be ${limitMb} MB or smaller.`,
+        }
+      );
+    }
+
+    const signature = detectImageSignature(file.buffer);
+    if (!signature) {
+      throw new AppError(
+        400,
+        `"${file.originalname}" is not a valid JPEG, PNG, WebP, HEIC, or HEIF image.`,
+        {
+          site_photos:
+            'Only valid JPEG, PNG, WebP, HEIC, and HEIF image files are allowed.',
+        }
+      );
+    }
+
+    return { file, signature };
+  });
+}
+
 export const supabaseStorageService: StorageService = {
   async uploadPhotos(
     files: Express.Multer.File[],
     requestedSubmissionId?: string
   ): Promise<UploadPhotosResult> {
-    if (!files || files.length === 0) {
-      throw new AppError(400, 'Please select at least one site photograph.', {
-        site_photos: 'Upload at least one site photograph.',
-      });
-    }
+    const verifiedFiles = validateImageFiles(files);
+    const mode = getDatabaseMode();
 
-    if (files.length > env.maxPhotosPerRequest) {
+    if (mode === 'unconfigured') {
       throw new AppError(
-        400,
-        `You can upload up to ${env.maxPhotosPerRequest} photographs at a time.`,
-        {
-          site_photos: `You can upload up to ${env.maxPhotosPerRequest} photographs at a time.`,
-        }
+        503,
+        'Database service is not configured yet. Set PGHOST/PGPORT/PGDATABASE/PGUSER/PGPASSWORD or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY.'
       );
     }
 
-    // Validate every file before uploading any of them to Supabase Storage.
-    const verifiedFiles = files.map((file) => {
-      if (file.size === 0) {
-        throw new AppError(400, `"${file.originalname}" is empty.`, {
-          site_photos: 'Empty image files cannot be uploaded.',
-        });
-      }
-
-      if (file.size > env.maxPhotoBytes) {
-        const limitMb = Math.round(env.maxPhotoBytes / (1024 * 1024));
-        throw new AppError(
-          413,
-          `"${file.originalname}" exceeds the ${limitMb} MB size limit.`,
-          {
-            site_photos: `Each photograph must be ${limitMb} MB or smaller.`,
-          }
-        );
-      }
-
-      const signature = detectImageSignature(file.buffer);
-      if (!signature) {
-        throw new AppError(
-          400,
-          `"${file.originalname}" is not a valid JPEG, PNG, WebP, HEIC, or HEIF image.`,
-          {
-            site_photos:
-              'Only valid JPEG, PNG, WebP, HEIC, and HEIF image files are allowed.',
-          }
-        );
-      }
-
-      return { file, signature };
-    });
-
-    const supabase = getSupabaseClient();
     const submissionId = requestedSubmissionId ?? crypto.randomUUID();
+
+    // Direct PostgreSQL mode (works using only PG* variables without service role key)
+    if (mode === 'postgres') {
+      await ensurePostgresSchema();
+      const pool = getPgPool();
+      const client = await pool.connect();
+      const uploadedPaths: string[] = [];
+
+      try {
+        await client.query('BEGIN');
+
+        for (const { file, signature } of verifiedFiles) {
+          const uniqueName = `${Date.now()}-${crypto.randomUUID()}.${signature.extension}`;
+          const storagePath = `${submissionId}/${uniqueName}`;
+
+          await client.query(
+            `INSERT INTO public.site_visit_photos
+              (path, submission_id, content_type, size_bytes, data)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [
+              storagePath,
+              submissionId,
+              signature.mimeType,
+              file.buffer.length,
+              file.buffer,
+            ]
+          );
+
+          uploadedPaths.push(storagePath);
+        }
+
+        await client.query('COMMIT');
+        return { submissionId, paths: uploadedPaths };
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw mapPgError(
+          err,
+          'Failed to save uploaded photographs to PostgreSQL. Please try again.'
+        );
+      } finally {
+        client.release();
+      }
+    }
+
+    // Supabase JS SDK mode (uses Supabase Storage bucket)
+    const supabase = getSupabaseClient();
     const uploadedPaths: string[] = [];
 
     try {
@@ -172,7 +234,6 @@ export const supabaseStorageService: StorageService = {
         paths: uploadedPaths,
       };
     } catch (err) {
-      // Clean up any files already uploaded during this failed batch.
       if (uploadedPaths.length > 0) {
         await supabase.storage
           .from(env.storageBucket)
@@ -184,6 +245,34 @@ export const supabaseStorageService: StorageService = {
   },
 
   async verifyPhotosExist(folderId: string, paths: string[]): Promise<boolean> {
+    const mode = getDatabaseMode();
+
+    if (mode === 'unconfigured') {
+      throw new AppError(
+        503,
+        'Database service is not configured yet. Set PGHOST/PGPORT/PGDATABASE/PGUSER/PGPASSWORD or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY.'
+      );
+    }
+
+    if (mode === 'postgres') {
+      await ensurePostgresSchema();
+      const pool = getPgPool();
+      try {
+        const result = await pool.query<{ path: string }>(
+          `SELECT path
+             FROM public.site_visit_photos
+            WHERE submission_id = $1 AND path = ANY($2::text[])`,
+          [folderId, paths]
+        );
+        return result.rows.length === paths.length;
+      } catch (err) {
+        throw mapPgError(
+          err,
+          'Unable to verify uploaded photographs in PostgreSQL. Please try again.'
+        );
+      }
+    }
+
     const supabase = getSupabaseClient();
     const { data, error } = await supabase.storage
       .from(env.storageBucket)
