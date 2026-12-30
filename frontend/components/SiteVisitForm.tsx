@@ -627,8 +627,8 @@ export function SiteVisitForm() {
         </div>
       </div>
 
-      {/* Sticky bottom footer — remains accessible without overlapping inputs */}
-      <footer className="sticky bottom-0 z-20 border-t border-gray-200/90 bg-white/95 px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] shadow-footer backdrop-blur-sm sm:rounded-b-2xl sm:px-6">
+      {/* Submit action sits cleanly in normal flow above the fixed bottom navigation bar */}
+      <div className="border-t border-gray-200/80 bg-white px-4 pt-4 pb-5 sm:px-5">
         {submitError && (
           <div
             role="alert"
@@ -659,7 +659,7 @@ export function SiteVisitForm() {
             </>
           )}
         </button>
-      </footer>
+      </div>
     </form>
   );
 }

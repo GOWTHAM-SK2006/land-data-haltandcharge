@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { Check, CheckCircle2, Copy, Plus } from 'lucide-react';
+import Link from 'next/link';
+import { Check, CheckCircle2, Copy, Home, Plus } from 'lucide-react';
 import type { SubmissionConfirmation } from '@/lib/types';
 
 interface SubmissionSuccessProps {
@@ -81,15 +82,22 @@ export function SubmissionSuccess({
         </dl>
       </div>
 
-      <div className="pt-8 pb-[env(safe-area-inset-bottom)]">
+      <div className="space-y-2.5 pt-8">
         <button
           type="button"
           onClick={onReset}
-          className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-brand-700 px-5 py-3 text-base font-semibold text-white shadow-sm transition-colors hover:bg-brand-800 active:bg-brand-900"
+          className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-brand-700 px-5 py-3 text-[15px] font-semibold text-white shadow-sm transition-colors hover:bg-brand-800 active:bg-brand-900"
         >
           <Plus className="h-5 w-5" aria-hidden="true" />
           Submit Another Report
         </button>
+        <Link
+          href="/"
+          className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-800 shadow-field transition-colors hover:bg-gray-50"
+        >
+          <Home className="h-4 w-4" aria-hidden="true" />
+          Back to Dashboard
+        </Link>
       </div>
     </div>
   );

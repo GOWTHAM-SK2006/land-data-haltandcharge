@@ -80,12 +80,18 @@ export interface UploadPhotosResult {
   paths: string[];
 }
 
+export interface StoredPhoto {
+  contentType: string;
+  data: Buffer;
+}
+
 export interface StorageService {
   uploadPhotos(
     files: Express.Multer.File[],
     submissionId?: string
   ): Promise<UploadPhotosResult>;
   verifyPhotosExist(folderId: string, paths: string[]): Promise<boolean>;
+  getPhoto(storagePath: string): Promise<StoredPhoto | null>;
 }
 
 function validateImageFiles(files: Express.Multer.File[]) {
@@ -290,5 +296,58 @@ export const supabaseStorageService: StorageService = {
       const filename = path.slice(folderId.length + 1);
       return existingNames.has(filename);
     });
+  },
+
+  async getPhoto(storagePath: string): Promise<StoredPhoto | null> {
+    const mode = getDatabaseMode();
+
+    if (mode === 'unconfigured') {
+      throw new AppError(
+        503,
+        'Database service is not configured yet. Set PGHOST/PGPORT/PGDATABASE/PGUSER/PGPASSWORD or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY.'
+      );
+    }
+
+    if (mode === 'postgres') {
+      await ensurePostgresSchema();
+      const pool = getPgPool();
+      try {
+        const result = await pool.query<{
+          content_type: string;
+          data: Buffer;
+        }>(
+          `SELECT content_type, data
+             FROM public.site_visit_photos
+            WHERE path = $1`,
+          [storagePath]
+        );
+        const row = result.rows[0];
+        if (!row) return null;
+        return {
+          contentType: row.content_type,
+          data: row.data,
+        };
+      } catch (err) {
+        throw mapPgError(
+          err,
+          'Unable to load photograph from PostgreSQL. Please try again.'
+        );
+      }
+    }
+
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.storage
+      .from(env.storageBucket)
+      .download(storagePath);
+
+    if (error || !data) {
+      return null;
+    }
+
+    const buffer = Buffer.from(await data.arrayBuffer());
+    return {
+      contentType: data.type || 'image/jpeg',
+      data: buffer,
+    };
   },
 };

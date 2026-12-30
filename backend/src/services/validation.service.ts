@@ -14,7 +14,7 @@ const PHOTO_PATH_REGEX =
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
-function isValidCalendarDate(dateString: string): boolean {
+export function isValidCalendarDate(dateString: string): boolean {
   if (!DATE_REGEX.test(dateString)) return false;
   const [yearStr, monthStr, dayStr] = dateString.split('-');
   const year = Number.parseInt(yearStr, 10);
@@ -31,6 +31,15 @@ function isValidCalendarDate(dateString: string): boolean {
     parsed.getUTCMonth() === month - 1 &&
     parsed.getUTCDate() === day
   );
+}
+
+export function isValidUuid(value: string): boolean {
+  return UUID_REGEX.test(value.trim());
+}
+
+export function isSafePhotoPath(value: string): boolean {
+  const cleaned = value.trim();
+  return !cleaned.includes('..') && PHOTO_PATH_REGEX.test(cleaned);
 }
 
 function normalizeOptionalText(

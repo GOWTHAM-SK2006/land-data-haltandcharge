@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Site Visit Tracker | Lead Management & Location Mapping',
+  title: 'Halt & Charge | Site Visit Tracker',
   description:
-    'Mobile-first site visit reporting with GPS location mapping, site photograph uploads, and structured observations.',
+    'Mobile-first Halt & Charge site visit dashboard, OpenStreetMap GPS capture, site photograph uploads, and reports.',
   icons: {
     icon: '/icon.svg',
   },

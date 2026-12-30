@@ -16,20 +16,61 @@ import {
 } from '../src/config/env';
 import { mapPgError } from '../src/config/postgres';
 import type { StorageService } from '../src/services/storage.service';
-import type { SiteVisitService } from '../src/services/siteVisit.service';
+import type {
+  SiteVisitRecord,
+  SiteVisitService,
+} from '../src/services/siteVisit.service';
 import type { FrontendRequestHandler } from '../src/app';
 
-// Minimal valid 1x1 JPEG header + bytes
 const VALID_JPEG = Buffer.from([
   0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
   0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9,
 ]);
 
-// Minimal valid PNG header
 const VALID_PNG = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
   0x49, 0x48, 0x44, 0x52,
 ]);
+
+function makeStubStorage(overrides: Partial<StorageService> = {}): StorageService {
+  return {
+    async uploadPhotos() {
+      throw new Error('uploadPhotos not implemented in stub');
+    },
+    async verifyPhotosExist() {
+      return true;
+    },
+    async getPhoto() {
+      return null;
+    },
+    ...overrides,
+  };
+}
+
+function makeStubVisits(
+  overrides: Partial<SiteVisitService> = {}
+): SiteVisitService {
+  return {
+    async createSiteVisit() {
+      throw new Error('createSiteVisit not implemented in stub');
+    },
+    async getSummary() {
+      return {
+        totalSiteVisits: 0,
+        todaysVisits: 0,
+        totalProperties: 0,
+        totalRentalAmount: 0,
+      };
+    },
+    async listSiteVisits({ limit, offset }) {
+      return { items: [], total: 0, limit, offset, hasMore: false };
+    },
+    async getSiteVisitById() {
+      return null;
+    },
+    ...overrides,
+  };
+}
 
 async function withServer(
   deps: {
@@ -202,8 +243,127 @@ describe('Site Visit Tracker REST API', () => {
     );
   });
 
+  it('GET /api/site-visits/summary, list, detail, and photo endpoints work properly', async () => {
+    const id = crypto.randomUUID();
+    const record: SiteVisitRecord = {
+      id,
+      visit_date: '2026-12-30',
+      lead_owner: 'Rohan Sharma',
+      location: 'Medavakkam, Chennai',
+      google_maps_link:
+        'https://www.openstreetmap.org/?mlat=12.918397&mlon=80.194948#map=17/12.918397/80.194948',
+      latitude: 12.918397,
+      longitude: 80.194948,
+      customer_name: 'Ananya Nair',
+      mobile_number: '9876543210',
+      property_name: 'Green Valley Hotel',
+      site_photos: [`${id}/front.jpg`],
+      remarks: 'Main road facing corner plot.',
+      rental_amount: 75000.5,
+      created_at: '2026-12-30T06:00:00.000Z',
+    };
+
+    const storageService = makeStubStorage({
+      async getPhoto(path) {
+        if (path === `${id}/front.jpg`) {
+          return { contentType: 'image/jpeg', data: VALID_JPEG };
+        }
+        return null;
+      },
+    });
+
+    const siteVisitService = makeStubVisits({
+      async getSummary(today) {
+        assert.equal(today, '2026-12-30');
+        return {
+          totalSiteVisits: 4,
+          todaysVisits: 2,
+          totalProperties: 3,
+          totalRentalAmount: 185000.5,
+        };
+      },
+      async listSiteVisits({ limit, offset }) {
+        assert.equal(limit, 5);
+        assert.equal(offset, 0);
+        return {
+          items: [
+            {
+              id: record.id,
+              visit_date: record.visit_date,
+              lead_owner: record.lead_owner,
+              location: record.location,
+              google_maps_link: record.google_maps_link,
+              latitude: record.latitude,
+              longitude: record.longitude,
+              customer_name: record.customer_name,
+              mobile_number: record.mobile_number,
+              property_name: record.property_name,
+              photo_count: 1,
+              remarks: record.remarks,
+              rental_amount: record.rental_amount,
+              created_at: record.created_at,
+            },
+          ],
+          total: 1,
+          limit,
+          offset,
+          hasMore: false,
+        };
+      },
+      async getSiteVisitById(lookupId) {
+        return lookupId === id ? record : null;
+      },
+    });
+
+    await withServer({ storageService, siteVisitService }, async (baseUrl) => {
+      const summaryRes = await fetch(
+        `${baseUrl}/api/site-visits/summary?today=2026-12-30`
+      );
+      assert.equal(summaryRes.status, 200);
+      assert.deepEqual(await summaryRes.json(), {
+        totalSiteVisits: 4,
+        todaysVisits: 2,
+        totalProperties: 3,
+        totalRentalAmount: 185000.5,
+      });
+
+      const listRes = await fetch(
+        `${baseUrl}/api/site-visits?limit=5&offset=0`
+      );
+      assert.equal(listRes.status, 200);
+      const listBody = (await listRes.json()) as {
+        items: Array<{ id: string; photo_count: number }>;
+        total: number;
+      };
+      assert.equal(listBody.total, 1);
+      assert.equal(listBody.items[0].id, id);
+      assert.equal(listBody.items[0].photo_count, 1);
+
+      const detailRes = await fetch(`${baseUrl}/api/site-visits/${id}`);
+      assert.equal(detailRes.status, 200);
+      const detailBody = (await detailRes.json()) as {
+        id: string;
+        photos: Array<{ index: number; url: string }>;
+      };
+      assert.equal(detailBody.photos[0].url, `/api/site-visits/${id}/photos/0`);
+
+      const photoRes = await fetch(`${baseUrl}/api/site-visits/${id}/photos/0`);
+      assert.equal(photoRes.status, 200);
+      assert.equal(photoRes.headers.get('content-type'), 'image/jpeg');
+      assert.equal(photoRes.headers.get('x-content-type-options'), 'nosniff');
+
+      const badIdRes = await fetch(`${baseUrl}/api/site-visits/not-a-uuid`);
+      assert.equal(badIdRes.status, 400);
+
+      const missingRes = await fetch(
+        `${baseUrl}/api/site-visits/${crypto.randomUUID()}`
+      );
+      assert.equal(missingRes.status, 404);
+    });
+  });
+
   it('POST /api/site-visits/upload-photos uploads validated images and returns paths', async () => {
-    const mockStorage: StorageService = {
+    const mockStorage = makeStubStorage({
       async uploadPhotos(files, submissionId) {
         const id = submissionId ?? crypto.randomUUID();
         assert.equal(files.length, 2);
@@ -212,10 +372,7 @@ describe('Site Visit Tracker REST API', () => {
           paths: files.map((_, idx) => `${id}/photo-${idx + 1}.jpg`),
         };
       },
-      async verifyPhotosExist() {
-        return true;
-      },
-    };
+    });
 
     await withServer({ storageService: mockStorage }, async (baseUrl) => {
       const submissionId = crypto.randomUUID();
@@ -265,15 +422,8 @@ describe('Site Visit Tracker REST API', () => {
 
   it('POST /api/site-visits validates required and optional fields thoroughly', async () => {
     const inserted: unknown[] = [];
-    const mockStorage: StorageService = {
-      async uploadPhotos() {
-        throw new Error('not called');
-      },
-      async verifyPhotosExist() {
-        return true;
-      },
-    };
-    const mockVisits: SiteVisitService = {
+    const mockStorage = makeStubStorage();
+    const mockVisits = makeStubVisits({
       async createSiteVisit(input) {
         inserted.push(input);
         return {
@@ -283,12 +433,11 @@ describe('Site Visit Tracker REST API', () => {
           photo_count: input.site_photos.length,
         };
       },
-    };
+    });
 
     await withServer(
       { storageService: mockStorage, siteVisitService: mockVisits },
       async (baseUrl) => {
-        // Missing required fields + invalid optional values
         const badRes = await fetch(`${baseUrl}/api/site-visits`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -316,7 +465,6 @@ describe('Site Visit Tracker REST API', () => {
         assert.ok(badBody.fieldErrors.remarks);
         assert.ok(badBody.fieldErrors.rental_amount);
 
-        // Valid full submission
         const id = crypto.randomUUID();
         const okRes = await fetch(`${baseUrl}/api/site-visits`, {
           method: 'POST',
@@ -356,22 +504,15 @@ describe('Site Visit Tracker REST API', () => {
 
   it('POST /api/site-visits returns 409 on duplicate submission ID', async () => {
     const id = crypto.randomUUID();
-    const mockStorage: StorageService = {
-      async uploadPhotos() {
-        throw new Error('not called');
-      },
-      async verifyPhotosExist() {
-        return true;
-      },
-    };
-    const mockVisits: SiteVisitService = {
+    const mockStorage = makeStubStorage();
+    const mockVisits = makeStubVisits({
       async createSiteVisit() {
         throw new AppError(
           409,
           'This site visit report has already been submitted.'
         );
       },
-    };
+    });
 
     await withServer(
       { storageService: mockStorage, siteVisitService: mockVisits },
@@ -397,40 +538,29 @@ describe('Site Visit Tracker REST API', () => {
 
   it('POST /api/site-visits rejects unverified photo paths', async () => {
     const id = crypto.randomUUID();
-    const mockStorage: StorageService = {
-      async uploadPhotos() {
-        throw new Error('not called');
-      },
+    const mockStorage = makeStubStorage({
       async verifyPhotosExist() {
         return false;
       },
-    };
-    const mockVisits: SiteVisitService = {
-      async createSiteVisit() {
-        throw new Error('should not insert when photos missing');
-      },
-    };
+    });
 
-    await withServer(
-      { storageService: mockStorage, siteVisitService: mockVisits },
-      async (baseUrl) => {
-        const res = await fetch(`${baseUrl}/api/site-visits`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            submission_id: id,
-            visit_date: '2026-12-30',
-            lead_owner: 'Rohan Sharma',
-            location: 'MG Road, Bengaluru',
-            google_maps_link:
-              'https://www.openstreetmap.org/?mlat=12.971600&mlon=77.594600',
-            site_photos: [`${id}/missing.jpg`],
-            remarks: 'Missing photo test.',
-          }),
-        });
-        assert.equal(res.status, 400);
-      }
-    );
+    await withServer({ storageService: mockStorage }, async (baseUrl) => {
+      const res = await fetch(`${baseUrl}/api/site-visits`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          submission_id: id,
+          visit_date: '2026-12-30',
+          lead_owner: 'Rohan Sharma',
+          location: 'MG Road, Bengaluru',
+          google_maps_link:
+            'https://www.openstreetmap.org/?mlat=12.971600&mlon=77.594600',
+          site_photos: [`${id}/missing.jpg`],
+          remarks: 'Missing photo test.',
+        }),
+      });
+      assert.equal(res.status, 400);
+    });
   });
 
   it('POST /api/site-visits rejects path traversal attempts', async () => {

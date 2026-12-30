@@ -104,13 +104,28 @@ npm run build
 npm run start
 ```
 
-## 4. API Endpoints
+## 4. Pages & API Endpoints
+
+### Frontend Pages (Mobile-First)
+
+| Route | Description |
+| --- | --- |
+| `/` | Halt & Charge mobile dashboard (Welcome, 4 live KPI cards, `+ New Site Visit`, latest 5 visits) |
+| `/new` | Existing 10-field Site Visit Form (unchanged fields, OpenStreetMap GPS, camera/gallery upload) |
+| `/reports` | Submitted site visit reports list with pagination |
+| `/reports/[id]` | Full visit details with OpenStreetMap preview and photo gallery |
+
+### Express REST API
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/api/health` | Health check and Supabase configuration status |
-| `POST` | `/api/site-visits/upload-photos` | Multipart upload (`photos`, optional `submissionId`) with MIME and magic-byte validation to `site-visit-photos/{submissionId}/...` |
-| `POST` | `/api/site-visits` | Validates all 10 form fields, verifies uploaded photos exist in Storage, inserts into `site_visits`, and returns the confirmed `id` |
+| `GET` | `/api/health` | Health check and database mode (`postgres`, `supabase-sdk`, `unconfigured`) |
+| `GET` | `/api/site-visits/summary?today=YYYY-MM-DD` | Live KPI totals (`totalSiteVisits`, `todaysVisits`, `totalProperties`, `totalRentalAmount`) |
+| `GET` | `/api/site-visits?limit=5&offset=0` | Paginated submitted site visits (newest first) |
+| `GET` | `/api/site-visits/:id` | Single site visit detail record with `/api/site-visits/:id/photos/:index` URLs |
+| `GET` | `/api/site-visits/:id/photos/:index` | Streams validated photo bytes securely from PostgreSQL or Supabase Storage |
+| `POST` | `/api/site-visits/upload-photos` | Multipart upload (`photos`, optional `submissionId`) with MIME and magic-byte validation |
+| `POST` | `/api/site-visits` | Validates all 10 form fields, verifies uploaded photos exist, inserts into `site_visits`, and returns the confirmed `id` |
 
 ## 5. Verification Commands
 

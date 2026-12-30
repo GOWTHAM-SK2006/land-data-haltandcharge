@@ -1,0 +1,377 @@
+'use client';
+
+import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Building2,
+  Calendar,
+  Check,
+  Copy,
+  ExternalLink,
+  FileText,
+  IndianRupee,
+  MapPin,
+  Phone,
+  RefreshCw,
+  User,
+  UserCheck,
+  X,
+} from 'lucide-react';
+import { ApiError, getSiteVisitById } from '@/lib/api';
+import {
+  formatCurrencyINR,
+  formatDisplayDate,
+  formatDisplayDateTime,
+} from '@/lib/format';
+import { buildOpenStreetMapEmbedUrl } from '@/lib/maps';
+import type { SiteVisitDetail } from '@/lib/types';
+
+interface VisitDetailViewProps {
+  id: string;
+}
+
+export function VisitDetailView({ id }: VisitDetailViewProps) {
+  const [visit, setVisit] = useState<SiteVisitDetail | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState<boolean>(false);
+  const [copiedMap, setCopiedMap] = useState<boolean>(false);
+  const [activePhotoUrl, setActivePhotoUrl] = useState<string | null>(null);
+
+  const loadDetail = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setNotFound(false);
+
+    try {
+      const data = await getSiteVisitById(id);
+      setVisit(data);
+    } catch (err) {
+      if (err instanceof ApiError && err.statusCode === 404) {
+        setNotFound(true);
+      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load site visit details.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void loadDetail();
+  }, [loadDetail]);
+
+  const handleCopyMapLink = useCallback(async () => {
+    if (!visit?.google_maps_link) return;
+    try {
+      await navigator.clipboard.writeText(visit.google_maps_link);
+      setCopiedMap(true);
+      setTimeout(() => setCopiedMap(false), 2000);
+    } catch {
+      // Ignore clipboard failures
+    }
+  }, [visit?.google_maps_link]);
+
+  return (
+    <div className="space-y-4 px-4 pt-4 pb-4 sm:px-5 sm:pt-5">
+      <div className="flex items-center gap-2.5">
+        <Link
+          href="/reports"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 shadow-field hover:bg-gray-50"
+          aria-label="Back to reports"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        </Link>
+        <div className="min-w-0">
+          <h1 className="truncate text-[17px] font-bold tracking-tight text-gray-900">
+            Visit Details
+          </h1>
+          {visit && (
+            <p className="truncate text-[11px] font-medium text-gray-500">
+              Submitted {formatDisplayDateTime(visit.created_at)}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="space-y-3">
+          <div className="h-28 animate-pulse rounded-2xl border border-gray-200 bg-gray-50" />
+          <div className="h-48 animate-pulse rounded-2xl border border-gray-200 bg-gray-50" />
+          <div className="h-32 animate-pulse rounded-2xl border border-gray-200 bg-gray-50" />
+        </div>
+      ) : error ? (
+        <div
+          role="alert"
+          className="rounded-2xl border border-red-200 bg-red-50/70 p-5 text-center"
+        >
+          <AlertCircle className="mx-auto h-7 w-7 text-red-600" aria-hidden="true" />
+          <p className="mt-2 text-sm font-semibold text-red-900">
+            {notFound ? 'Report not found' : 'Could not load report'}
+          </p>
+          <p className="mt-1 text-xs text-red-700">{error}</p>
+          <div className="mt-4 flex items-center justify-center gap-2">
+            {!notFound && (
+              <button
+                type="button"
+                onClick={() => void loadDetail()}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 bg-white px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Retry
+              </button>
+            )}
+            <Link
+              href="/reports"
+              className="inline-flex min-h-[40px] items-center rounded-xl bg-brand-700 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-800"
+            >
+              Back to Reports
+            </Link>
+          </div>
+        </div>
+      ) : visit ? (
+        <div className="space-y-3.5">
+          {/* Primary Details Card */}
+          <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-field space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-700">
+                  Property
+                </p>
+                <h2 className="mt-0.5 text-base font-bold text-gray-900 break-words">
+                  {visit.property_name || 'Unnamed Property'}
+                </h2>
+              </div>
+              {visit.rental_amount !== null && (
+                <span className="inline-flex shrink-0 items-center rounded-xl border border-brand-200 bg-brand-50 px-2.5 py-1.5 text-xs font-bold text-brand-800 tabular-nums">
+                  {formatCurrencyINR(visit.rental_amount)}
+                </span>
+              )}
+            </div>
+
+            <dl className="divide-y divide-gray-100 text-sm">
+              <DetailRow
+                icon={Calendar}
+                label="Date of Visit"
+                value={formatDisplayDate(visit.visit_date)}
+              />
+              <DetailRow
+                icon={UserCheck}
+                label="Lead Owner"
+                value={visit.lead_owner}
+              />
+              <DetailRow
+                icon={MapPin}
+                label="Location"
+                value={visit.location}
+              />
+              {visit.customer_name && (
+                <DetailRow
+                  icon={User}
+                  label="Customer Name"
+                  value={visit.customer_name}
+                />
+              )}
+              {visit.mobile_number && (
+                <div className="flex items-start gap-2.5 py-2.5">
+                  <Phone
+                    className="mt-0.5 h-4 w-4 shrink-0 text-gray-400"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <dt className="text-[11px] font-medium text-gray-500">
+                      Mobile Number
+                    </dt>
+                    <dd className="mt-0.5 font-semibold text-brand-700">
+                      <a
+                        href={`tel:${visit.mobile_number}`}
+                        className="underline decoration-brand-200 underline-offset-2"
+                      >
+                        {visit.mobile_number}
+                      </a>
+                    </dd>
+                  </div>
+                </div>
+              )}
+              {visit.property_name && (
+                <DetailRow
+                  icon={Building2}
+                  label="Hotel / Property Name"
+                  value={visit.property_name}
+                />
+              )}
+              {visit.rental_amount !== null && (
+                <DetailRow
+                  icon={IndianRupee}
+                  label="Rental Amount"
+                  value={formatCurrencyINR(visit.rental_amount)}
+                />
+              )}
+            </dl>
+          </section>
+
+          {/* OpenStreetMap Location Card */}
+          <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-field space-y-2.5">
+            <h3 className="text-sm font-bold text-gray-900">
+              GPS Location (OpenStreetMap)
+            </h3>
+
+            {visit.latitude !== null && visit.longitude !== null && (
+              <>
+                <p className="rounded-lg border border-brand-200/80 bg-brand-50/70 px-3 py-1.5 text-xs font-medium text-brand-900 tabular-nums">
+                  GPS: {visit.latitude.toFixed(6)}, {visit.longitude.toFixed(6)}
+                </p>
+                <div className="overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
+                  <iframe
+                    title="OpenStreetMap location preview"
+                    src={buildOpenStreetMapEmbedUrl(
+                      visit.latitude,
+                      visit.longitude
+                    )}
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    className="block h-[180px] w-full border-0"
+                  />
+                </div>
+              </>
+            )}
+
+            <div className="flex items-center gap-2">
+              <a
+                href={visit.google_maps_link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-800"
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                Open in OpenStreetMap
+              </a>
+              <button
+                type="button"
+                onClick={() => void handleCopyMapLink()}
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+              >
+                {copiedMap ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-brand-700" aria-hidden="true" />
+                    <span className="text-brand-700">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </section>
+
+          {/* Site Photographs Card */}
+          <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-field space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-gray-900">
+                Site Photographs
+              </h3>
+              <span className="text-xs font-medium text-gray-500">
+                {visit.photo_count} {visit.photo_count === 1 ? 'photo' : 'photos'}
+              </span>
+            </div>
+
+            {visit.photos.length > 0 ? (
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {visit.photos.map((photo) => (
+                  <button
+                    key={photo.index}
+                    type="button"
+                    onClick={() => setActivePhotoUrl(photo.url)}
+                    className="group relative aspect-square overflow-hidden rounded-xl border border-gray-200 bg-gray-100 focus:outline-none focus:ring-2 focus:ring-brand-700/30"
+                    aria-label={`View site photograph ${photo.index + 1}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={photo.url}
+                      alt={`Site photograph ${photo.index + 1}`}
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-gray-500">No photographs attached.</p>
+            )}
+          </section>
+
+          {/* Remarks Card */}
+          <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-field space-y-1.5">
+            <h3 className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
+              <FileText className="h-4 w-4 text-brand-700" aria-hidden="true" />
+              Remarks / Site Observations
+            </h3>
+            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-700">
+              {visit.remarks}
+            </p>
+          </section>
+
+          <p className="px-1 text-center font-mono text-[10px] text-gray-400">
+            ID: {visit.id}
+          </p>
+        </div>
+      ) : null}
+
+      {/* Full-screen photo preview modal */}
+      {activePhotoUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Photograph preview"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
+          onClick={() => setActivePhotoUrl(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setActivePhotoUrl(null)}
+            aria-label="Close photograph preview"
+            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={activePhotoUrl}
+            alt="Full-size site photograph"
+            className="max-h-[85dvh] max-w-full rounded-xl object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DetailRow({
+  icon: Icon,
+  label,
+  value,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="flex items-start gap-2.5 py-2.5">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <dt className="text-[11px] font-medium text-gray-500">{label}</dt>
+        <dd className="mt-0.5 break-words font-semibold text-gray-900">
+          {value}
+        </dd>
+      </div>
+    </div>
+  );
+}

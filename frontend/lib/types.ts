@@ -66,3 +66,42 @@ export interface SubmissionConfirmation extends SubmitSiteVisitResponse {
   lead_owner: string;
   location: string;
 }
+
+export interface SiteVisitSummary {
+  totalSiteVisits: number;
+  todaysVisits: number;
+  totalProperties: number;
+  totalRentalAmount: number;
+}
+
+export interface SiteVisitListItem {
+  id: string;
+  visit_date: string;
+  lead_owner: string;
+  location: string;
+  google_maps_link: string;
+  latitude: number | null;
+  longitude: number | null;
+  customer_name: string | null;
+  mobile_number: string | null;
+  property_name: string | null;
+  photo_count: number;
+  remarks: string;
+  rental_amount: number | null;
+  created_at: string;
+}
+
+export interface SiteVisitListResponse {
+  items: SiteVisitListItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
+export interface SiteVisitDetail extends SiteVisitListItem {
+  photos: Array<{
+    index: number;
+    url: string;
+  }>;
+}

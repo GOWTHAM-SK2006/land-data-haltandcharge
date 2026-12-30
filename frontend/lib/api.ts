@@ -1,5 +1,8 @@
 import type {
+  SiteVisitDetail,
   SiteVisitFormErrors,
+  SiteVisitListResponse,
+  SiteVisitSummary,
   SubmitSiteVisitPayload,
   SubmitSiteVisitResponse,
   UploadPhotosResponse,
@@ -117,4 +120,84 @@ export async function submitSiteVisit(
   }
 
   return data;
+}
+
+export async function getSiteVisitSummary(
+  today: string
+): Promise<SiteVisitSummary> {
+  let response: Response;
+  try {
+    const params = new URLSearchParams({ today });
+    response = await fetch(`${API_BASE_URL}/site-visits/summary?${params}`, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      'Unable to reach the server to load dashboard statistics.'
+    );
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as SiteVisitSummary;
+}
+
+export async function listSiteVisits(options: {
+  limit?: number;
+  offset?: number;
+} = {}): Promise<SiteVisitListResponse> {
+  const params = new URLSearchParams();
+  if (options.limit !== undefined) {
+    params.set('limit', String(options.limit));
+  }
+  if (options.offset !== undefined) {
+    params.set('offset', String(options.offset));
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/site-visits?${params}`, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      'Unable to reach the server to load site visits.'
+    );
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as SiteVisitListResponse;
+}
+
+export async function getSiteVisitById(id: string): Promise<SiteVisitDetail> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/site-visits/${encodeURIComponent(id)}`,
+      {
+        method: 'GET',
+        cache: 'no-store',
+      }
+    );
+  } catch {
+    throw new ApiError(
+      0,
+      'Unable to reach the server to load site visit details.'
+    );
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as SiteVisitDetail;
 }
