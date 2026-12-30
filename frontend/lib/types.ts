@@ -1,0 +1,68 @@
+export interface LocalPhoto {
+  id: string;
+  file: File;
+  previewUrl: string;
+  uploadedPath?: string;
+}
+
+export interface SiteVisitFormValues {
+  visit_date: string;
+  lead_owner: string;
+  location: string;
+  google_maps_link: string;
+  latitude: number | null;
+  longitude: number | null;
+  customer_name: string;
+  mobile_number: string;
+  property_name: string;
+  remarks: string;
+  rental_amount: string;
+}
+
+export type FieldName =
+  | 'visit_date'
+  | 'lead_owner'
+  | 'location'
+  | 'google_maps_link'
+  | 'customer_name'
+  | 'mobile_number'
+  | 'property_name'
+  | 'site_photos'
+  | 'remarks'
+  | 'rental_amount';
+
+export type SiteVisitFormErrors = Partial<Record<FieldName, string>>;
+
+export interface UploadPhotosResponse {
+  submissionId: string;
+  paths: string[];
+}
+
+export interface SubmitSiteVisitPayload {
+  submission_id: string;
+  visit_date: string;
+  lead_owner: string;
+  location: string;
+  google_maps_link: string;
+  latitude: number | null;
+  longitude: number | null;
+  customer_name: string | null;
+  mobile_number: string | null;
+  property_name: string | null;
+  site_photos: string[];
+  remarks: string;
+  rental_amount: string | null;
+}
+
+export interface SubmitSiteVisitResponse {
+  id: string;
+  visit_date: string;
+  created_at: string;
+  photo_count: number;
+  message: string;
+}
+
+export interface SubmissionConfirmation extends SubmitSiteVisitResponse {
+  lead_owner: string;
+  location: string;
+}

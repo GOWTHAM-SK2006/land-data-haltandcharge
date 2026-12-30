@@ -1,0 +1,108 @@
+-- =============================================================================
+-- Site Visit Tracker - Supabase Database & Storage Setup
+-- Run this migration in the Supabase SQL Editor (or via Supabase CLI).
+-- =============================================================================
+
+-- Ensure pgcrypto is available for gen_random_uuid()
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- 1. Create the site_visits table (strictly aligned with the 10-field form)
+CREATE TABLE IF NOT EXISTS public.site_visits (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  visit_date DATE NOT NULL,
+  lead_owner TEXT NOT NULL,
+  location TEXT NOT NULL,
+  google_maps_link TEXT NOT NULL,
+  latitude DECIMAL(9, 6) NULL,
+  longitude DECIMAL(9, 6) NULL,
+  customer_name TEXT NULL,
+  mobile_number TEXT NULL,
+  property_name TEXT NULL,
+  site_photos JSONB NOT NULL DEFAULT '[]'::jsonb,
+  remarks TEXT NOT NULL,
+  rental_amount NUMERIC(12, 2) NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+  CONSTRAINT site_visits_latitude_range
+    CHECK (latitude IS NULL OR (latitude >= -90 AND latitude <= 90)),
+  CONSTRAINT site_visits_longitude_range
+    CHECK (longitude IS NULL OR (longitude >= -180 AND longitude <= 180)),
+  CONSTRAINT site_visits_rental_non_negative
+    CHECK (rental_amount IS NULL OR rental_amount >= 0),
+  CONSTRAINT site_visits_photos_non_empty_array
+    CHECK (
+      jsonb_typeof(site_photos) = 'array'
+      AND jsonb_array_length(site_photos) > 0
+    ),
+  CONSTRAINT site_visits_required_text_non_empty
+    CHECK (
+      btrim(lead_owner) <> ''
+      AND btrim(location) <> ''
+      AND btrim(google_maps_link) <> ''
+      AND btrim(remarks) <> ''
+    )
+);
+
+-- Index for chronological queries if needed later
+CREATE INDEX IF NOT EXISTS idx_site_visits_visit_date
+  ON public.site_visits (visit_date DESC);
+
+CREATE INDEX IF NOT EXISTS idx_site_visits_created_at
+  ON public.site_visits (created_at DESC);
+
+-- 2. Auto-update updated_at on row modification
+CREATE OR REPLACE FUNCTION public.set_site_visits_updated_at()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_site_visits_updated_at ON public.site_visits;
+CREATE TRIGGER trg_site_visits_updated_at
+  BEFORE UPDATE ON public.site_visits
+  FOR EACH ROW
+  EXECUTE FUNCTION public.set_site_visits_updated_at();
+
+-- 3. Enable Row Level Security (RLS)
+-- All reads/writes go exclusively through the Express.js backend using the
+-- Supabase Service Role Key, which bypasses RLS. No direct anon/public access
+-- is permitted.
+ALTER TABLE public.site_visits ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE public.site_visits FROM anon, authenticated;
+
+-- 4. Create the private Supabase Storage bucket for site photographs
+INSERT INTO storage.buckets (
+  id,
+  name,
+  public,
+  file_size_limit,
+  allowed_mime_types
+)
+VALUES (
+  'site-visit-photos',
+  'site-visit-photos',
+  FALSE,
+  10485760, -- 10 MB per photograph
+  ARRAY[
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/heic',
+    'image/heif'
+  ]
+)
+ON CONFLICT (id) DO UPDATE SET
+  public = EXCLUDED.public,
+  file_size_limit = EXCLUDED.file_size_limit,
+  allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+-- NOTE: Because the bucket is private (public = FALSE) and no anon/authenticated
+-- storage.objects policies are created, direct public URLs and unauthenticated
+-- uploads are blocked. Only the Express backend (using SUPABASE_SERVICE_ROLE_KEY)
+-- can upload objects or generate short-lived signed URLs.

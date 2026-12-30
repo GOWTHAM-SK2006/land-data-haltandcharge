@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #ffffff;
+    color: #111827;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  @media (min-width: 640px) {
+    body {
+      background-color: #f4f7f5;
+    }
+  }
+
+  /* Keep date input text clean and aligned across iOS/Android */
+  input[type="date"] {
+    appearance: none;
+    -webkit-appearance: none;
+  }
+}
+
+@layer components {
+  .field-input {
+    @apply w-full min-h-[48px] rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-base text-gray-900 placeholder:text-gray-400 shadow-field transition-colors duration-150 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/15 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500;
+  }
+
+  .field-input-error {
+    @apply border-red-400 bg-red-50/30 focus:border-red-600 focus:ring-red-600/15;
+  }
+
+  .field-label {
+    @apply block text-sm font-semibold text-gray-900 tracking-[-0.01em];
+  }
+}
