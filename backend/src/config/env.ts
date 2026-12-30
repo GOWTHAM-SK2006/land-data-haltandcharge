@@ -1,8 +1,12 @@
+import path from 'node:path';
 import dotenv from 'dotenv';
 
+// Load backend/.env reliably even when launched from the repository root
+const backendRoot = path.resolve(__dirname, '..', '..');
+dotenv.config({ path: path.join(backendRoot, '.env') });
 dotenv.config();
 
-const DEFAULT_PORT = 5000;
+const DEFAULT_PORT = 3000;
 const DEFAULT_BUCKET = 'site-visit-photos';
 
 function parsePort(raw: string | undefined): number {
@@ -20,7 +24,7 @@ export function normalizeOrigin(origin: string): string {
 
 function parseCorsOrigins(raw: string | undefined): string[] {
   if (!raw || raw.trim() === '') {
-    return ['http://localhost:3000', 'http://127.0.0.1:3000'];
+    return [];
   }
   return raw
     .split(',')
@@ -36,6 +40,7 @@ export const env = {
   port: parsePort(process.env.PORT),
   host: process.env.HOST?.trim() || '0.0.0.0',
   nodeEnv: process.env.NODE_ENV ?? 'development',
+  serveFrontend: process.env.SERVE_FRONTEND !== 'false',
   supabaseUrl,
   supabaseServiceRoleKey,
   databaseUrl,

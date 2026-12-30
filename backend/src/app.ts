@@ -1,4 +1,4 @@
-import express, { type Express } from 'express';
+import express, { type Express, type Request, type Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { env, isSupabaseConfigured, normalizeOrigin } from './config/env';
@@ -16,9 +16,15 @@ import {
   type SiteVisitService,
 } from './services/siteVisit.service';
 
+export type FrontendRequestHandler = (
+  req: Request,
+  res: Response
+) => unknown | Promise<unknown>;
+
 export interface AppDependencies {
   storageService?: StorageService;
   siteVisitService?: SiteVisitService;
+  frontendHandler?: FrontendRequestHandler;
 }
 
 export function createApp(deps: AppDependencies = {}): Express {
@@ -27,32 +33,38 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.disable('x-powered-by');
   // Trust Railway / cloud reverse proxy headers (X-Forwarded-*)
   app.set('trust proxy', 1);
-  app.use(helmet());
 
-  app.use(
-    cors({
-      origin(origin, callback) {
-        // Allow requests with no Origin header (e.g., server-to-server, curl, healthchecks)
-        if (!origin) {
-          callback(null, true);
-          return;
-        }
-        const normalized = normalizeOrigin(origin);
-        if (
-          env.corsOrigins.includes('*') ||
-          env.corsOrigins.includes(normalized)
-        ) {
-          callback(null, true);
-          return;
-        }
-        callback(null, false);
-      },
-      methods: ['GET', 'POST', 'OPTIONS'],
-      allowedHeaders: ['Content-Type'],
-    })
-  );
+  // Scope security headers and JSON parsing strictly to /api so Next.js HTML
+  // hydration scripts and blob: photo previews continue working uninterrupted.
+  app.use('/api', helmet());
 
-  app.use(express.json({ limit: '256kb' }));
+  // Same-origin deployments need no CORS headers; only enable if explicitly set.
+  if (env.corsOrigins.length > 0) {
+    app.use(
+      '/api',
+      cors({
+        origin(origin, callback) {
+          if (!origin) {
+            callback(null, true);
+            return;
+          }
+          const normalized = normalizeOrigin(origin);
+          if (
+            env.corsOrigins.includes('*') ||
+            env.corsOrigins.includes(normalized)
+          ) {
+            callback(null, true);
+            return;
+          }
+          callback(null, false);
+        },
+        methods: ['GET', 'POST', 'OPTIONS'],
+        allowedHeaders: ['Content-Type'],
+      })
+    );
+  }
+
+  app.use('/api', express.json({ limit: '256kb' }));
 
   app.get('/api/health', (_req, res) => {
     res.status(200).json({
@@ -70,8 +82,26 @@ export function createApp(deps: AppDependencies = {}): Express {
     })
   );
 
-  app.use(notFoundHandler);
-  app.use(errorHandler);
+  // Handle unmatched /api routes and API errors with JSON responses.
+  app.use('/api', notFoundHandler);
+  app.use('/api', errorHandler);
+
+  if (deps.frontendHandler) {
+    const handler = deps.frontendHandler;
+    app.all('*', (req, res) => {
+      Promise.resolve(handler(req, res)).catch((err) => {
+        if (env.nodeEnv !== 'test') {
+          console.error('[Frontend]', err);
+        }
+        if (!res.headersSent) {
+          res.status(500).send('Internal Server Error');
+        }
+      });
+    });
+  } else {
+    app.use(notFoundHandler);
+    app.use(errorHandler);
+  }
 
   return app;
 }

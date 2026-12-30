@@ -5,9 +5,10 @@ import type {
   UploadPhotosResponse,
 } from './types';
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000/api'
-).replace(/\/+$/, '');
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || '/api').replace(
+  /\/+$/,
+  ''
+);
 
 export class ApiError extends Error {
   public readonly statusCode: number;

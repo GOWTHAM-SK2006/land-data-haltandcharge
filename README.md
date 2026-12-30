@@ -4,11 +4,12 @@
 
 A mobile-first site visit reporting web application built with **Next.js**, **Express.js**, and **Supabase** (PostgreSQL + Storage).
 
-## Architecture
+## Architecture (Single-Service, Zero CORS)
 
 - **`frontend/`**: Next.js (App Router), React, TypeScript, Tailwind CSS, Lucide React.
-- **`backend/`**: Node.js, Express.js, TypeScript, Multer, Zod, `@supabase/supabase-js`.
+- **`backend/`**: Node.js, Express.js, TypeScript, Multer v2, Zod, `@supabase/supabase-js`.
 - **`supabase/migrations/`**: PostgreSQL schema (`site_visits` table with RLS enabled) and private Storage bucket (`site-visit-photos`).
+- **Root [`package.json`](package.json) & [`railway.json`](railway.json)**: Serves **both** the Next.js UI and the Express `/api/*` endpoints from one single Node.js process and one Railway domain — **no `CORS_ORIGIN` or `NEXT_PUBLIC_API_URL` required**.
 
 All database inserts and photograph uploads run exclusively through the Express.js backend. The Supabase service role key is never exposed to the browser.
 
@@ -16,13 +17,14 @@ All database inserts and photograph uploads run exclusively through the Express.
 
 ```text
 Land-data/
+├── package.json              # Unified install, build, dev, start scripts
+├── railway.json              # Single-service Railway auto-deploy config
 ├── frontend/
 │   ├── app/
 │   ├── components/
 │   ├── lib/
 │   ├── public/
 │   ├── .env.example
-│   ├── .env.local
 │   └── package.json
 ├── backend/
 │   ├── src/
@@ -35,7 +37,6 @@ Land-data/
 │   │   └── server.ts
 │   ├── tests/
 │   ├── .env.example
-│   ├── .env
 │   └── package.json
 ├── supabase/
 │   └── migrations/
@@ -45,84 +46,51 @@ Land-data/
 
 ## 1. Supabase Setup
 
-1. Create a Supabase project (or open your existing project).
-2. Open the **SQL Editor** in Supabase and run [`supabase/migrations/001_init_site_visits.sql`](supabase/migrations/001_init_site_visits.sql).
-   - Creates the `public.site_visits` table with constraints and an `updated_at` trigger.
+1. Open your Supabase project **SQL Editor** and run [`supabase/migrations/001_init_site_visits.sql`](supabase/migrations/001_init_site_visits.sql).
+   - Creates `public.site_visits` with constraints and an `updated_at` trigger.
    - Enables Row Level Security (RLS) with no public `anon`/`authenticated` policies.
    - Creates the private `site-visit-photos` storage bucket (10 MB per file; JPEG, PNG, WebP, HEIC, HEIF).
-3. Copy your **Project URL** and **Service Role Key** from **Project Settings -> API**.
+2. Copy your **Project URL** and **Service Role Key** from **Project Settings -> API**.
 
-## 2. Environment Configuration
+## 2. One-Click Auto-Deployment on Railway (No CORS Needed)
 
-### Backend (`backend/.env`)
+Both `frontend/` and `backend/` deploy together automatically on every push to `main`:
 
-```env
-PORT=5000
-SUPABASE_URL=https://udvcwruveabwcwmrqevt.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
-SUPABASE_STORAGE_BUCKET=site-visit-photos
-CORS_ORIGIN=http://localhost:3000,http://127.0.0.1:3000
-# Optional direct PostgreSQL URL (for psql migrations only; see Railway section below)
-DATABASE_URL=postgresql://postgres:[YOUR-DATABASE-PASSWORD]@db.udvcwruveabwcwmrqevt.supabase.co:5432/postgres
-```
-
-### Frontend (`frontend/.env.local`)
-
-```env
-NEXT_PUBLIC_API_URL=http://localhost:5000/api
-```
-
-> Never commit `.env` or `.env.local` files to version control.
-
-## 3. Deploying Backend on Railway + Supabase
-
-The Express backend includes [`backend/railway.json`](backend/railway.json), binds to `0.0.0.0`, trusts proxy headers (`trust proxy`), supports graceful `SIGTERM`/`SIGINT` shutdown, and exposes `/api/health` for Railway healthchecks.
-
-1. In Railway, create a new service from this repo and set **Root Directory** to `backend`.
-2. In the Railway service **Variables** tab, add:
+1. Create a **single Railway service** connected to this GitHub repository (leave **Root Directory** as default `/` — repo root).
+2. Add only these **3 Variables** in Railway (do **not** set `PORT`, `CORS_ORIGIN`, or `NEXT_PUBLIC_API_URL` — Railway injects `PORT` and the app uses same-origin `/api`):
 
 ```env
 SUPABASE_URL=https://udvcwruveabwcwmrqevt.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=<your-service-role-secret-key>
 SUPABASE_STORAGE_BUCKET=site-visit-photos
-CORS_ORIGIN=https://<your-deployed-frontend-domain>
 ```
 
-   - Do **not** hardcode `PORT` — Railway injects `PORT` automatically.
-   - Copy `SUPABASE_SERVICE_ROLE_KEY` from Supabase **Project Settings -> API** (keep it strictly on Railway, never in the frontend).
-   - **Important about the `postgresql://...@db.udvcwruveabwcwmrqevt.supabase.co:5432/postgres` connection string:**
-     - This Express backend connects to Supabase **PostgreSQL and Storage over HTTPS** via `@supabase/supabase-js` (`SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`), which works reliably over IPv4 on Railway and is required for Storage photo uploads.
-     - Direct `db.<ref>.supabase.co:5432` connections are **IPv6-only** on Supabase by default and may fail from Railway unless you switch the Supabase **Connect** modal to **Session pooler** (IPv4) if you ever run a direct Postgres client.
-3. Generate a public domain in Railway (e.g. `https://your-service.up.railway.app`) and verify `GET https://your-service.up.railway.app/api/health` returns `"supabaseConfigured": true`.
-4. Point the frontend deployment environment variable to the Railway backend:
+3. Railway automatically runs `npm run railway:build` (installs and builds both `backend/` and `frontend/`), starts `npm run start` (`node backend/dist/server.js`), and checks `GET /api/health`.
+4. Generate a public domain in Railway — both the mobile UI (`/`) and REST API (`/api/*`) work on that single HTTPS URL with zero CORS configuration.
 
-```env
-NEXT_PUBLIC_API_URL=https://your-service.up.railway.app/api
-```
+> **Note about `postgresql://...@db.udvcwruveabwcwmrqevt.supabase.co:5432/postgres`:**
+> This Express backend connects to Supabase **PostgreSQL and Storage over HTTPS** via `@supabase/supabase-js` (`SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`), which works reliably over IPv4 on Railway and is required for Storage uploads. Direct `db.<ref>.supabase.co:5432` hosts are IPv6-only on Supabase by default — if you ever run a direct Postgres CLI tool from Railway, use Supabase's **Session pooler** URL instead.
 
-## 4. Running Locally
+## 3. Running Locally (Single Command, Zero CORS)
 
-### Start the Express.js backend
+1. Fill `SUPABASE_SERVICE_ROLE_KEY` in `backend/.env` (never commit `.env`).
+2. From the repository root:
 
 ```powershell
-cd backend
-npm install
+npm run install:all
 npm run dev
 ```
 
-The API runs at `http://localhost:5000`. Check `GET http://localhost:5000/api/health`.
+Open `http://localhost:3000` — both the Next.js UI and Express `/api/*` run on the same port.
 
-### Start the Next.js frontend
+For a production build locally:
 
 ```powershell
-cd frontend
-npm install
-npm run dev
+npm run build
+npm run start
 ```
 
-Open `http://localhost:3000` (on mobile devices on the same LAN, configure `NEXT_PUBLIC_API_URL` and `CORS_ORIGIN` accordingly; note browser geolocation requires HTTPS or `localhost`).
-
-## 5. API Endpoints
+## 4. API Endpoints
 
 | Method | Path | Description |
 | --- | --- | --- |
@@ -130,18 +98,11 @@ Open `http://localhost:3000` (on mobile devices on the same LAN, configure `NEXT
 | `POST` | `/api/site-visits/upload-photos` | Multipart upload (`photos`, optional `submissionId`) with MIME and magic-byte validation to `site-visit-photos/{submissionId}/...` |
 | `POST` | `/api/site-visits` | Validates all 10 form fields, verifies uploaded photos exist in Storage, inserts into `site_visits`, and returns the confirmed `id` |
 
-## 6. Verification Commands
+## 5. Verification Commands
 
 ```powershell
-# Backend
-cd backend
 npm run typecheck
 npm test
-npm run build
-
-# Frontend
-cd frontend
-npm run typecheck
 npm run build
 ```
 

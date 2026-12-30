@@ -15,6 +15,7 @@ import {
 } from '../src/config/env';
 import type { StorageService } from '../src/services/storage.service';
 import type { SiteVisitService } from '../src/services/siteVisit.service';
+import type { FrontendRequestHandler } from '../src/app';
 
 // Minimal valid 1x1 JPEG header + bytes
 const VALID_JPEG = Buffer.from([
@@ -29,7 +30,11 @@ const VALID_PNG = Buffer.from([
 ]);
 
 async function withServer(
-  deps: { storageService?: StorageService; siteVisitService?: SiteVisitService },
+  deps: {
+    storageService?: StorageService;
+    siteVisitService?: SiteVisitService;
+    frontendHandler?: FrontendRequestHandler;
+  },
   fn: (baseUrl: string) => Promise<void>
 ): Promise<void> {
   const app = createApp(deps);
@@ -133,6 +138,28 @@ describe('Site Visit Tracker REST API', () => {
       assert.equal(body.status, 'ok');
       assert.equal('supabaseServiceRoleKey' in body, false);
       assert.equal('databaseUrl' in body, false);
+    });
+  });
+
+  it('serves Next.js routes same-origin without Helmet CSP while isolating /api 404s', async () => {
+    const frontendHandler: FrontendRequestHandler = (req, res) => {
+      res.status(200).send(`FRONTEND:${req.path}`);
+    };
+
+    await withServer({ frontendHandler }, async (baseUrl) => {
+      const pageRes = await fetch(`${baseUrl}/`);
+      assert.equal(pageRes.status, 200);
+      assert.equal(await pageRes.text(), 'FRONTEND:/');
+      assert.equal(pageRes.headers.get('content-security-policy'), null);
+
+      const healthRes = await fetch(`${baseUrl}/api/health`);
+      assert.equal(healthRes.status, 200);
+      assert.ok(healthRes.headers.get('content-security-policy'));
+
+      const missingApiRes = await fetch(`${baseUrl}/api/does-not-exist`);
+      assert.equal(missingApiRes.status, 404);
+      const body = (await missingApiRes.json()) as { error: string };
+      assert.match(body.error, /Route not found/);
     });
   });
 
