@@ -15,6 +15,11 @@ import {
   normalizeOrigin,
 } from '../src/config/env';
 import { mapPgError } from '../src/config/postgres';
+import {
+  hashPassword,
+  verifyPassword,
+  type AuthService,
+} from '../src/services/auth.service';
 import type { StorageService } from '../src/services/storage.service';
 import type {
   SiteVisitRecord,
@@ -84,15 +89,39 @@ function makeStubVisits(
   };
 }
 
+const TEST_USER = {
+  id: '00000000-0000-4000-8000-000000000001',
+  email: 'admin@example.test',
+  role: 'admin',
+};
+
+function makeAuthenticatedAuthStub(): AuthService {
+  return {
+    async login() {
+      return null;
+    },
+    async verifySession() {
+      return TEST_USER;
+    },
+    async logout() {
+      return undefined;
+    },
+  };
+}
+
 async function withServer(
   deps: {
+    authService?: AuthService;
     storageService?: StorageService;
     siteVisitService?: SiteVisitService;
     frontendHandler?: FrontendRequestHandler;
   },
   fn: (baseUrl: string) => Promise<void>
 ): Promise<void> {
-  const app = createApp(deps);
+  const app = createApp({
+    authService: deps.authService ?? makeAuthenticatedAuthStub(),
+    ...deps,
+  });
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -185,6 +214,102 @@ describe('Image magic-byte detection', () => {
     assert.equal(
       detectImageSignature(Buffer.from('<html>not an image</html>')),
       null
+    );
+  });
+});
+
+describe('Authentication & session security', () => {
+  it('hashes and verifies passwords using scrypt and protects /api/site-visits', async () => {
+    const hashed = hashPassword('StrongTestPass!42');
+    assert.ok(hashed.startsWith('scrypt$'));
+    assert.equal(verifyPassword('StrongTestPass!42', hashed), true);
+    assert.equal(verifyPassword('WrongPass', hashed), false);
+
+    const sessions = new Map<string, typeof TEST_USER>();
+    const authService: AuthService = {
+      async login(email, password) {
+        if (
+          email.toLowerCase() === TEST_USER.email &&
+          verifyPassword(password, hashed)
+        ) {
+          const token = crypto.randomBytes(32).toString('hex');
+          sessions.set(token, TEST_USER);
+          return {
+            user: TEST_USER,
+            sessionToken: token,
+            expiresAt: new Date(Date.now() + 60_000),
+          };
+        }
+        return null;
+      },
+      async verifySession(token) {
+        if (!token) return null;
+        return sessions.get(token) ?? null;
+      },
+      async logout(token) {
+        if (token) sessions.delete(token);
+      },
+    };
+
+    await withServer(
+      { authService, siteVisitService: makeStubVisits() },
+      async (baseUrl) => {
+        // Unauthenticated API access must be blocked with 401
+        const unauthRes = await fetch(`${baseUrl}/api/site-visits/summary`);
+        assert.equal(unauthRes.status, 401);
+
+        // Wrong password returns generic 401
+        const badLogin = await fetch(`${baseUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: TEST_USER.email,
+            password: 'WrongPassword',
+          }),
+        });
+        assert.equal(badLogin.status, 401);
+
+        // Valid login issues HttpOnly SameSite=Lax cookie
+        const goodLogin = await fetch(`${baseUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: TEST_USER.email,
+            password: 'StrongTestPass!42',
+          }),
+        });
+        assert.equal(goodLogin.status, 200);
+        const setCookie = goodLogin.headers.get('set-cookie') ?? '';
+        assert.match(setCookie, /hc_session=/);
+        assert.match(setCookie, /HttpOnly/i);
+        assert.match(setCookie, /SameSite=Lax/i);
+        const cookieHeader = setCookie.split(';')[0];
+
+        // Authenticated /me and /summary succeed
+        const meRes = await fetch(`${baseUrl}/api/auth/me`, {
+          headers: { Cookie: cookieHeader },
+        });
+        assert.equal(meRes.status, 200);
+        const meBody = (await meRes.json()) as { user: { email: string } };
+        assert.equal(meBody.user.email, TEST_USER.email);
+
+        const summaryRes = await fetch(`${baseUrl}/api/site-visits/summary`, {
+          headers: { Cookie: cookieHeader },
+        });
+        assert.equal(summaryRes.status, 200);
+
+        // Logout revokes session immediately
+        const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+          method: 'POST',
+          headers: { Cookie: cookieHeader },
+        });
+        assert.equal(logoutRes.status, 200);
+
+        const afterLogout = await fetch(`${baseUrl}/api/auth/me`, {
+          headers: { Cookie: cookieHeader },
+        });
+        assert.equal(afterLogout.status, 401);
+      }
     );
   });
 });

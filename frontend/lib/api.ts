@@ -1,4 +1,5 @@
 import type {
+  AuthUser,
   ReportType,
   SiteVisitDetail,
   SiteVisitFilterOptions,
@@ -307,4 +308,63 @@ export async function deleteSiteVisit(
     deleted: boolean;
     message: string;
   };
+}
+
+export async function loginWithEmailPassword(
+  email: string,
+  password: string
+): Promise<AuthUser> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ email, password }),
+    });
+  } catch {
+    throw new ApiError(0, 'Unable to reach the server to sign in.');
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const data = (await response.json()) as { user: AuthUser };
+  return data.user;
+}
+
+export async function logoutSession(): Promise<void> {
+  try {
+    await fetch(`${API_BASE_URL}/auth/logout`, {
+      method: 'POST',
+      credentials: 'same-origin',
+    });
+  } catch {
+    // Ignore transient network errors when clearing client state
+  }
+}
+
+export async function getCurrentUser(): Promise<AuthUser | null> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/auth/me`, {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ApiError(0, 'Unable to reach the server to verify session.');
+  }
+
+  if (response.status === 401) {
+    return null;
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const data = (await response.json()) as { user: AuthUser };
+  return data.user;
 }

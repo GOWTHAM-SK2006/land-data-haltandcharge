@@ -2,12 +2,18 @@ import express, { type Express, type Request, type Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { env, getDatabaseMode, normalizeOrigin } from './config/env';
+import { createAuthRouter } from './routes/auth.routes';
 import { createSiteVisitRouter } from './routes/siteVisit.routes';
 import { createReportRouter } from './routes/report.routes';
+import { createRequireAuth } from './middleware/requireAuth';
 import {
   errorHandler,
   notFoundHandler,
 } from './middleware/errorHandler';
+import {
+  databaseAuthService,
+  type AuthService,
+} from './services/auth.service';
 import {
   supabaseStorageService,
   type StorageService,
@@ -23,6 +29,7 @@ export type FrontendRequestHandler = (
 ) => unknown | Promise<unknown>;
 
 export interface AppDependencies {
+  authService?: AuthService;
   storageService?: StorageService;
   siteVisitService?: SiteVisitService;
   frontendHandler?: FrontendRequestHandler;
@@ -61,6 +68,7 @@ export function createApp(deps: AppDependencies = {}): Express {
         },
         methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
         allowedHeaders: ['Content-Type'],
+        credentials: true,
       })
     );
   }
@@ -77,11 +85,16 @@ export function createApp(deps: AppDependencies = {}): Express {
     });
   });
 
+  const authService = deps.authService ?? databaseAuthService;
+  const requireAuth = createRequireAuth(authService);
   const storageService = deps.storageService ?? supabaseStorageService;
   const siteVisitService = deps.siteVisitService ?? supabaseSiteVisitService;
 
+  app.use('/api/auth', createAuthRouter(authService));
+
   app.use(
     '/api/site-visits',
+    requireAuth,
     createSiteVisitRouter({
       storageService,
       siteVisitService,
@@ -90,6 +103,7 @@ export function createApp(deps: AppDependencies = {}): Express {
 
   app.use(
     '/api/reports',
+    requireAuth,
     createReportRouter({
       storageService,
       siteVisitService,

@@ -62,6 +62,13 @@ export const env = {
   corsOrigins: parseCorsOrigins(process.env.CORS_ORIGIN),
   maxPhotoBytes: 10 * 1024 * 1024, // 10 MB per photograph
   maxPhotosPerRequest: 10,
+  initialAdminEmail: (
+    process.env.INITIAL_ADMIN_EMAIL?.trim() || 'haltandcharge@gmail.com'
+  ).toLowerCase(),
+  initialAdminPassword:
+    process.env.INITIAL_ADMIN_PASSWORD || 'halt@123',
+  sessionCookieName: 'hc_session',
+  sessionTtlDays: 7,
 } as const;
 
 export function isSupabaseConfigured(): boolean {

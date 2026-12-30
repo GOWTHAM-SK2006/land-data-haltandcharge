@@ -145,3 +145,9 @@ export type ReportType =
   | 'owner'
   | 'location'
   | 'all';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  role: string;
+}

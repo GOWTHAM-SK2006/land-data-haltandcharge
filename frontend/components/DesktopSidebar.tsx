@@ -3,8 +3,16 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { FileDown, Home, PlusCircle, User, Users } from 'lucide-react';
+import {
+  FileDown,
+  Home,
+  LogOut,
+  PlusCircle,
+  User,
+  Users,
+} from 'lucide-react';
 import { FAST_EASE } from './MotionPrimitives';
+import type { AuthUser } from '@/lib/types';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Home', icon: Home },
@@ -13,7 +21,12 @@ const NAV_ITEMS = [
   { href: '/reports', label: 'Reports', icon: FileDown },
 ] as const;
 
-export function DesktopSidebar() {
+interface DesktopSidebarProps {
+  user?: AuthUser | null;
+  onLogout?: () => void;
+}
+
+export function DesktopSidebar({ user, onLogout }: DesktopSidebarProps) {
   const pathname = usePathname();
 
   return (
@@ -88,17 +101,30 @@ export function DesktopSidebar() {
         })}
       </nav>
 
-      {/* Profile Footer */}
-      <div className="border-t border-gray-100 p-4">
+      {/* Profile Footer + Sign Out */}
+      <div className="space-y-2 border-t border-gray-100 p-4">
         <div className="flex items-center gap-3 rounded-xl border border-gray-200/80 bg-gray-50/70 px-3 py-2.5">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-700 text-white">
             <User className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
           </div>
           <div className="min-w-0">
             <p className="truncate text-xs font-bold text-gray-900">Admin</p>
-            <p className="truncate text-[11px] text-gray-500">Halt &amp; Charge</p>
+            <p className="truncate text-[11px] text-gray-500">
+              {user?.email || 'Halt & Charge'}
+            </p>
           </div>
         </div>
+
+        {onLogout && (
+          <button
+            type="button"
+            onClick={onLogout}
+            className="flex min-h-[38px] w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-field transition-colors hover:bg-gray-50 hover:text-red-700"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Sign Out</span>
+          </button>
+        )}
       </div>
     </aside>
   );
