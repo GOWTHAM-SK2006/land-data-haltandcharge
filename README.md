@@ -111,7 +111,7 @@ npm run build
 1. **Date of Visit** (required, defaults to today)
 2. **Lead Owner** (required)
 3. **Location** (required)
-4. **Google Maps GPS Link** (required, supports GPS capture, open, and copy)
+4. **OpenStreetMap GPS Link** (required, no API key needed — GPS capture, embedded map preview, open, and copy)
 5. **Customer Name (if known)** (optional)
 6. **Mobile Number (if known)** (optional, numeric keyboard, validated when provided)
 7. **Hotel / Property Name (if known)** (optional)

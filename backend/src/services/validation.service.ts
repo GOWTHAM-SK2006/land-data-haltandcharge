@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
-  extractCoordinatesFromGoogleMapsUrl,
-  isValidGoogleMapsUrl,
+  extractCoordinatesFromOpenStreetMapUrl,
+  isValidOpenStreetMapUrl,
 } from './maps.service';
 import { AppError } from '../middleware/errorHandler';
 import { env } from '../config/env';
@@ -249,19 +249,19 @@ export function validateSiteVisitPayload(body: unknown): ValidatedSiteVisitInput
     fieldErrors.location = 'Location must be 300 characters or fewer.';
   }
 
-  // 4. Google Maps GPS Link (required)
+  // 4. OpenStreetMap GPS Link (required; stored in google_maps_link column)
   const googleMapsLink =
     typeof input.google_maps_link === 'string'
       ? input.google_maps_link.trim()
       : '';
   if (!googleMapsLink) {
-    fieldErrors.google_maps_link = 'Google Maps GPS Link is required.';
-  } else if (!isValidGoogleMapsUrl(googleMapsLink)) {
+    fieldErrors.google_maps_link = 'OpenStreetMap GPS Link is required.';
+  } else if (!isValidOpenStreetMapUrl(googleMapsLink)) {
     fieldErrors.google_maps_link =
-      'Enter a valid Google Maps URL or tap "Get Current Location".';
+      'Enter a valid OpenStreetMap URL or tap "Get Current Location".';
   }
 
-  // Coordinates (optional; extracted from Google Maps URL if not provided)
+  // Coordinates (optional; extracted from OpenStreetMap URL if not provided)
   const latResult = normalizeCoordinate(input.latitude, -90, 90, 'Latitude');
   const lngResult = normalizeCoordinate(input.longitude, -180, 180, 'Longitude');
   if (latResult.error) fieldErrors.latitude = latResult.error;
@@ -280,9 +280,9 @@ export function validateSiteVisitPayload(body: unknown): ValidatedSiteVisitInput
     latitude === null &&
     longitude === null &&
     googleMapsLink &&
-    isValidGoogleMapsUrl(googleMapsLink)
+    isValidOpenStreetMapUrl(googleMapsLink)
   ) {
-    const extracted = extractCoordinatesFromGoogleMapsUrl(googleMapsLink);
+    const extracted = extractCoordinatesFromOpenStreetMapUrl(googleMapsLink);
     if (extracted) {
       latitude = extracted.latitude;
       longitude = extracted.longitude;

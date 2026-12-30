@@ -3,8 +3,12 @@ export interface Coordinates {
   longitude: number;
 }
 
-const GOOGLE_MAPS_HOST_PATTERN =
-  /^(?:(?:www|maps)\.)?google\.(?:com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/i;
+const OSM_HOSTS = new Set([
+  'openstreetmap.org',
+  'www.openstreetmap.org',
+  'osm.org',
+  'www.osm.org',
+]);
 
 function isValidLatLng(lat: number, lng: number): boolean {
   return (
@@ -21,13 +25,31 @@ export function roundCoordinate(value: number): number {
   return Math.round(value * 1_000_000) / 1_000_000;
 }
 
-export function buildGoogleMapsUrl(latitude: number, longitude: number): string {
+export function buildOpenStreetMapUrl(
+  latitude: number,
+  longitude: number
+): string {
   const lat = roundCoordinate(latitude).toFixed(6);
   const lng = roundCoordinate(longitude).toFixed(6);
-  return `https://www.google.com/maps?q=${lat},${lng}`;
+  return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`;
 }
 
-export function isValidGoogleMapsUrl(rawUrl: string): boolean {
+export function buildOpenStreetMapEmbedUrl(
+  latitude: number,
+  longitude: number
+): string {
+  const lat = roundCoordinate(latitude);
+  const lng = roundCoordinate(longitude);
+  const deltaLat = 0.003;
+  const deltaLng = 0.004;
+  const left = Math.max(-180, lng - deltaLng).toFixed(6);
+  const bottom = Math.max(-90, lat - deltaLat).toFixed(6);
+  const right = Math.min(180, lng + deltaLng).toFixed(6);
+  const top = Math.min(90, lat + deltaLat).toFixed(6);
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${left},${bottom},${right},${top}&layer=mapnik&marker=${lat.toFixed(6)},${lng.toFixed(6)}`;
+}
+
+export function isValidOpenStreetMapUrl(rawUrl: string): boolean {
   const trimmed = rawUrl.trim();
   if (!trimmed || trimmed.length > 2048) {
     return false;
@@ -44,97 +66,74 @@ export function isValidGoogleMapsUrl(rawUrl: string): boolean {
     return false;
   }
 
-  const host = parsed.hostname.toLowerCase();
-  const path = parsed.pathname.toLowerCase();
-
-  if (host === 'maps.app.goo.gl') {
-    return path.length > 1;
-  }
-
-  if (host === 'goo.gl') {
-    return path.startsWith('/maps/');
-  }
-
-  if (GOOGLE_MAPS_HOST_PATTERN.test(host)) {
-    if (host.startsWith('maps.')) {
-      return true;
-    }
-    return path === '/maps' || path.startsWith('/maps/');
-  }
-
-  return false;
+  return OSM_HOSTS.has(parsed.hostname.toLowerCase());
 }
 
-function parseCoordinatePair(raw: string): Coordinates | null {
-  const cleaned = raw.replace(/^loc:/i, '').trim();
-  const match = cleaned.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
-  if (!match) return null;
-
-  const lat = Number.parseFloat(match[1]);
-  const lng = Number.parseFloat(match[2]);
-  if (!isValidLatLng(lat, lng)) return null;
-
-  return {
-    latitude: roundCoordinate(lat),
-    longitude: roundCoordinate(lng),
-  };
-}
-
-export function extractCoordinatesFromGoogleMapsUrl(
+export function extractCoordinatesFromOpenStreetMapUrl(
   rawUrl: string
 ): Coordinates | null {
-  if (!isValidGoogleMapsUrl(rawUrl)) {
+  if (!isValidOpenStreetMapUrl(rawUrl)) {
     return null;
   }
 
   const parsed = new URL(rawUrl.trim());
 
-  const queryKeys = ['q', 'query', 'll', 'destination', 'center'];
-  for (const key of queryKeys) {
-    const value = parsed.searchParams.get(key);
-    if (value) {
-      const coords = parseCoordinatePair(value);
-      if (coords) return coords;
+  const mlat = parsed.searchParams.get('mlat');
+  const mlon = parsed.searchParams.get('mlon');
+  if (mlat !== null && mlon !== null) {
+    const lat = Number.parseFloat(mlat);
+    const lng = Number.parseFloat(mlon);
+    if (isValidLatLng(lat, lng)) {
+      return {
+        latitude: roundCoordinate(lat),
+        longitude: roundCoordinate(lng),
+      };
     }
   }
 
-  let decodedHref = parsed.href;
+  const qLat = parsed.searchParams.get('lat');
+  const qLon = parsed.searchParams.get('lon');
+  if (qLat !== null && qLon !== null) {
+    const lat = Number.parseFloat(qLat);
+    const lng = Number.parseFloat(qLon);
+    if (isValidLatLng(lat, lng)) {
+      return {
+        latitude: roundCoordinate(lat),
+        longitude: roundCoordinate(lng),
+      };
+    }
+  }
+
+  const marker = parsed.searchParams.get('marker');
+  if (marker) {
+    const markerMatch = marker
+      .trim()
+      .match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+    if (markerMatch) {
+      const lat = Number.parseFloat(markerMatch[1]);
+      const lng = Number.parseFloat(markerMatch[2]);
+      if (isValidLatLng(lat, lng)) {
+        return {
+          latitude: roundCoordinate(lat),
+          longitude: roundCoordinate(lng),
+        };
+      }
+    }
+  }
+
+  let decodedHash = parsed.hash;
   try {
-    decodedHref = decodeURIComponent(parsed.href);
+    decodedHash = decodeURIComponent(parsed.hash);
   } catch {
-    decodedHref = parsed.href;
+    decodedHash = parsed.hash;
   }
 
-  const bangMatch = decodedHref.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
-  if (bangMatch) {
-    const lat = Number.parseFloat(bangMatch[1]);
-    const lng = Number.parseFloat(bangMatch[2]);
-    if (isValidLatLng(lat, lng)) {
-      return {
-        latitude: roundCoordinate(lat),
-        longitude: roundCoordinate(lng),
-      };
-    }
-  }
-
-  const atMatch = decodedHref.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
-  if (atMatch) {
-    const lat = Number.parseFloat(atMatch[1]);
-    const lng = Number.parseFloat(atMatch[2]);
-    if (isValidLatLng(lat, lng)) {
-      return {
-        latitude: roundCoordinate(lat),
-        longitude: roundCoordinate(lng),
-      };
-    }
-  }
-
-  const pathMatch = decodedHref.match(
-    /\/maps\/(?:search|place)\/(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/i
+  const hashMatch = decodedHash.match(
+    /#map=\d+(?:\.\d+)?\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)/i
   );
-  if (pathMatch) {
-    const lat = Number.parseFloat(pathMatch[1]);
-    const lng = Number.parseFloat(pathMatch[2]);
+  if (hashMatch) {
+    const lat = Number.parseFloat(hashMatch[1]);
+    const lng = Number.parseFloat(hashMatch[2]);
     if (isValidLatLng(lat, lng)) {
       return {
         latitude: roundCoordinate(lat),

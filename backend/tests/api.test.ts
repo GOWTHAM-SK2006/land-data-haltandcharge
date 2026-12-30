@@ -5,8 +5,8 @@ import crypto from 'node:crypto';
 import { createApp } from '../src/app';
 import { AppError } from '../src/middleware/errorHandler';
 import {
-  extractCoordinatesFromGoogleMapsUrl,
-  isValidGoogleMapsUrl,
+  extractCoordinatesFromOpenStreetMapUrl,
+  isValidOpenStreetMapUrl,
 } from '../src/services/maps.service';
 import { detectImageSignature } from '../src/services/storage.service';
 import {
@@ -52,61 +52,55 @@ async function withServer(
   }
 }
 
-describe('Google Maps URL helper', () => {
-  it('validates legitimate Google Maps URLs and rejects invalid ones', () => {
+describe('OpenStreetMap URL helper', () => {
+  it('validates legitimate OpenStreetMap URLs and rejects invalid ones', () => {
     assert.equal(
-      isValidGoogleMapsUrl('https://www.google.com/maps?q=12.9716,77.5946'),
+      isValidOpenStreetMapUrl(
+        'https://www.openstreetmap.org/?mlat=12.971600&mlon=77.594600#map=17/12.971600/77.594600'
+      ),
       true
     );
     assert.equal(
-      isValidGoogleMapsUrl('https://google.com/maps?q=12.9716,77.5946'),
+      isValidOpenStreetMapUrl('https://openstreetmap.org/#map=16/19.0760/72.8777'),
       true
     );
     assert.equal(
-      isValidGoogleMapsUrl('https://www.google.co.in/maps/place/Bengaluru/@12.9716,77.5946,12z'),
+      isValidOpenStreetMapUrl('https://osm.org/go/zxX123--'),
       true
     );
     assert.equal(
-      isValidGoogleMapsUrl('https://maps.google.co.in/?q=19.0760,72.8777'),
-      true
-    );
-    assert.equal(
-      isValidGoogleMapsUrl('https://maps.app.goo.gl/abc123XYZ'),
-      true
-    );
-    assert.equal(
-      isValidGoogleMapsUrl('https://goo.gl/maps/abc123XYZ'),
-      true
-    );
-    assert.equal(
-      isValidGoogleMapsUrl('https://maps.google.com.evil.com/?q=1,2'),
+      isValidOpenStreetMapUrl('https://www.google.com/maps?q=12.9716,77.5946'),
       false
     );
-    assert.equal(isValidGoogleMapsUrl('https://example.com/maps'), false);
-    assert.equal(isValidGoogleMapsUrl('javascript:alert(1)'), false);
+    assert.equal(
+      isValidOpenStreetMapUrl('https://openstreetmap.org.evil.com/#map=15/1,2'),
+      false
+    );
+    assert.equal(isValidOpenStreetMapUrl('https://example.com'), false);
+    assert.equal(isValidOpenStreetMapUrl('javascript:alert(1)'), false);
   });
 
-  it('extracts coordinates from common Google Maps URL formats', () => {
+  it('extracts coordinates from common OpenStreetMap URL formats', () => {
     assert.deepEqual(
-      extractCoordinatesFromGoogleMapsUrl(
-        'https://www.google.com/maps?q=12.971600,77.594600'
+      extractCoordinatesFromOpenStreetMapUrl(
+        'https://www.openstreetmap.org/?mlat=12.971600&mlon=77.594600#map=17/12.971600/77.594600'
       ),
       { latitude: 12.9716, longitude: 77.5946 }
     );
     assert.deepEqual(
-      extractCoordinatesFromGoogleMapsUrl(
-        'https://www.google.com/maps/place/Test/@28.613939,77.209021,17z/data=!3m1!4b1'
+      extractCoordinatesFromOpenStreetMapUrl(
+        'https://www.openstreetmap.org/#map=17/28.613939/77.209021'
       ),
       { latitude: 28.613939, longitude: 77.209021 }
     );
     assert.deepEqual(
-      extractCoordinatesFromGoogleMapsUrl(
-        'https://www.google.com/maps/place/Pin/@10.0,20.0,15z/data=!3d13.082680!4d80.270718'
+      extractCoordinatesFromOpenStreetMapUrl(
+        'https://www.openstreetmap.org/export/embed.html?bbox=80.2,13.0,80.3,13.1&marker=13.082680,80.270718'
       ),
       { latitude: 13.08268, longitude: 80.270718 }
     );
     assert.equal(
-      extractCoordinatesFromGoogleMapsUrl('https://maps.app.goo.gl/abc123XYZ'),
+      extractCoordinatesFromOpenStreetMapUrl('https://osm.org/go/zxX123--'),
       null
     );
   });
@@ -313,7 +307,7 @@ describe('Site Visit Tracker REST API', () => {
             lead_owner: 'Rohan Sharma',
             location: 'MG Road, Bengaluru',
             google_maps_link:
-              'https://www.google.com/maps?q=12.971600,77.594600',
+              'https://www.openstreetmap.org/?mlat=12.971600&mlon=77.594600#map=17/12.971600/77.594600',
             customer_name: 'Ananya Nair',
             mobile_number: '+91 98765 43210',
             property_name: 'Green Valley Residency',
@@ -370,7 +364,8 @@ describe('Site Visit Tracker REST API', () => {
             visit_date: '2026-12-30',
             lead_owner: 'Rohan Sharma',
             location: 'MG Road, Bengaluru',
-            google_maps_link: 'https://www.google.com/maps?q=12.9716,77.5946',
+            google_maps_link:
+              'https://www.openstreetmap.org/?mlat=12.971600&mlon=77.594600',
             site_photos: [`${id}/front.jpg`],
             remarks: 'Duplicate test.',
           }),
@@ -407,7 +402,8 @@ describe('Site Visit Tracker REST API', () => {
             visit_date: '2026-12-30',
             lead_owner: 'Rohan Sharma',
             location: 'MG Road, Bengaluru',
-            google_maps_link: 'https://www.google.com/maps?q=12.9716,77.5946',
+            google_maps_link:
+              'https://www.openstreetmap.org/?mlat=12.971600&mlon=77.594600',
             site_photos: [`${id}/missing.jpg`],
             remarks: 'Missing photo test.',
           }),
@@ -428,7 +424,8 @@ describe('Site Visit Tracker REST API', () => {
           visit_date: '2026-12-30',
           lead_owner: 'Rohan Sharma',
           location: 'MG Road',
-          google_maps_link: 'https://www.google.com/maps?q=12.9716,77.5946',
+          google_maps_link:
+            'https://www.openstreetmap.org/?mlat=12.971600&mlon=77.594600',
           site_photos: [`${id}/../../etc/passwd.jpg`],
           remarks: 'Traversal test.',
         }),
