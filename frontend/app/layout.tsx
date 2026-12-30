@@ -6,7 +6,8 @@ export const metadata: Metadata = {
   description:
     'Mobile-first Halt & Charge site visit dashboard, OpenStreetMap GPS capture, site photograph uploads, and reports.',
   icons: {
-    icon: '/icon.svg',
+    icon: '/logo.jpg',
+    apple: '/logo.jpg',
   },
 };
 

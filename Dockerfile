@@ -44,6 +44,7 @@ ENV PORT=3000
 COPY --chown=node:node package.json ./
 
 COPY --chown=node:node backend/package.json ./backend/package.json
+COPY --chown=node:node backend/assets ./backend/assets
 COPY --chown=node:node --from=backend-builder /app/backend/node_modules ./backend/node_modules
 COPY --chown=node:node --from=backend-builder /app/backend/dist ./backend/dist
 

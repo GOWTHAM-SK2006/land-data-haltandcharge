@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import PDFDocument from 'pdfkit';
 import {
   detectImageSignature,
@@ -76,15 +78,33 @@ function formatGeneratedAt(): string {
   }).format(new Date());
 }
 
-function drawLightningLogo(
+const BRAND_LOGO_PATH = path.resolve(__dirname, '..', '..', 'assets', 'logo.jpg');
+
+function drawBrandLogo(
   doc: PDFKit.PDFDocument,
   x: number,
   y: number,
   size: number
 ): void {
   doc.save();
-  doc.roundedRect(x, y, size, size, 6).fill('#FFFFFF');
-  // Stylized Halt & Charge bolt inside the rounded white badge
+  doc.roundedRect(x, y, size, size, 6).clip();
+
+  if (fs.existsSync(BRAND_LOGO_PATH)) {
+    try {
+      // Overscan slightly to trim any outer hairline edge on the source JPEG
+      const pad = 2;
+      doc.image(BRAND_LOGO_PATH, x - pad, y - pad, {
+        width: size + pad * 2,
+        height: size + pad * 2,
+      });
+      doc.restore();
+      return;
+    } catch {
+      // Fall back to vector badge if image fails to decode
+    }
+  }
+
+  doc.rect(x, y, size, size).fill('#FFFFFF');
   const s = size / 32;
   doc
     .polygon(
@@ -149,7 +169,7 @@ export async function generateSiteVisitsPdf(
   // Branded Header Banner
   const bannerHeight = 82;
   doc.roundedRect(margin, margin, pageWidth, bannerHeight, 10).fill(BRAND_GREEN);
-  drawLightningLogo(doc, margin + 16, margin + 22, 38);
+  drawBrandLogo(doc, margin + 16, margin + 20, 42);
 
   doc
     .font('Helvetica-Bold')
