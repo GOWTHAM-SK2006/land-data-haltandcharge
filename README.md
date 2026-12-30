@@ -65,8 +65,19 @@ SUPABASE_SERVICE_ROLE_KEY=<your-service-role-secret-key>
 SUPABASE_STORAGE_BUCKET=site-visit-photos
 ```
 
-3. Railway automatically runs `npm run railway:build` (installs and builds both `backend/` and `frontend/`), starts `npm run start` (`node backend/dist/server.js`), and checks `GET /api/health`.
+3. Railway automatically builds the multi-stage [`Dockerfile`](Dockerfile) (`builder: "DOCKERFILE"` in [`railway.json`](railway.json)), runs `node backend/dist/server.js` as a non-root `node` user, and checks `GET /api/health`.
 4. Generate a public domain in Railway — both the mobile UI (`/`) and REST API (`/api/*`) work on that single HTTPS URL with zero CORS configuration.
+
+### Local Docker Build & Run
+
+```powershell
+docker build -t site-visit-tracker .
+docker run --rm -p 3000:3000 `
+  -e SUPABASE_URL=https://udvcwruveabwcwmrqevt.supabase.co `
+  -e SUPABASE_SERVICE_ROLE_KEY=<your-service-role-secret-key> `
+  -e SUPABASE_STORAGE_BUCKET=site-visit-photos `
+  site-visit-tracker
+```
 
 > **Note about `postgresql://...@db.udvcwruveabwcwmrqevt.supabase.co:5432/postgres`:**
 > This Express backend connects to Supabase **PostgreSQL and Storage over HTTPS** via `@supabase/supabase-js` (`SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`), which works reliably over IPv4 on Railway and is required for Storage uploads. Direct `db.<ref>.supabase.co:5432` hosts are IPv6-only on Supabase by default — if you ever run a direct Postgres CLI tool from Railway, use Supabase's **Session pooler** URL instead.
