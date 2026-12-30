@@ -279,3 +279,32 @@ export async function getSiteVisitById(id: string): Promise<SiteVisitDetail> {
 
   return (await response.json()) as SiteVisitDetail;
 }
+
+export async function deleteSiteVisit(
+  id: string
+): Promise<{ id: string; deleted: boolean; message: string }> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/site-visits/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+      }
+    );
+  } catch {
+    throw new ApiError(
+      0,
+      'Unable to reach the server to delete this lead.'
+    );
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as {
+    id: string;
+    deleted: boolean;
+    message: string;
+  };
+}

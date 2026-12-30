@@ -106,6 +106,7 @@ export interface SiteVisitService {
     filters: SiteVisitQueryFilters & { id?: string; maxRecords?: number }
   ): Promise<SiteVisitRecord[]>;
   getSiteVisitById(id: string): Promise<SiteVisitRecord | null>;
+  deleteSiteVisit(id: string): Promise<{ id: string; site_photos: string[] } | null>;
 }
 
 const POTENTIAL_RANGES: Record<PotentialBand, [number, number]> = {
@@ -889,5 +890,83 @@ export const supabaseSiteVisitService: SiteVisitService = {
     }
 
     return data ? mapRowToRecord(data as Record<string, unknown>) : null;
+  },
+
+  async deleteSiteVisit(
+    id: string
+  ): Promise<{ id: string; site_photos: string[] } | null> {
+    const mode = getDatabaseMode();
+
+    if (mode === 'unconfigured') {
+      throw new AppError(503, UNCONFIGURED_MSG);
+    }
+
+    if (mode === 'postgres') {
+      await ensurePostgresSchema();
+      const pool = getPgPool();
+      const client = await pool.connect();
+
+      try {
+        await client.query('BEGIN');
+        const result = await client.query<{
+          id: string;
+          site_photos: unknown;
+        }>(
+          'DELETE FROM public.site_visits WHERE id = $1 RETURNING id, site_photos',
+          [id]
+        );
+        const row = result.rows[0];
+        if (!row) {
+          await client.query('ROLLBACK');
+          return null;
+        }
+
+        const photos = toStringArray(row.site_photos);
+        if (photos.length > 0) {
+          await client.query(
+            `DELETE FROM public.site_visit_photos
+              WHERE submission_id = $1 OR path = ANY($2::text[])`,
+            [id, photos]
+          );
+        } else {
+          await client.query(
+            'DELETE FROM public.site_visit_photos WHERE submission_id = $1',
+            [id]
+          );
+        }
+
+        await client.query('COMMIT');
+        return { id: String(row.id), site_photos: photos };
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw mapPgError(err, 'Unable to delete the site visit from PostgreSQL.');
+      } finally {
+        client.release();
+      }
+    }
+
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('site_visits')
+      .delete()
+      .eq('id', id)
+      .select('id, site_photos')
+      .maybeSingle();
+
+    if (error) {
+      throw new AppError(
+        502,
+        'Unable to delete the site visit from the database.'
+      );
+    }
+
+    if (!data?.id) {
+      return null;
+    }
+
+    return {
+      id: String(data.id),
+      site_photos: toStringArray(data.site_photos),
+    };
   },
 };

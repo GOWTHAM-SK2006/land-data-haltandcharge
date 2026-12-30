@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
@@ -19,11 +20,17 @@ import {
   MapPin,
   Phone,
   RefreshCw,
+  Trash2,
   User,
   UserCheck,
   X,
 } from 'lucide-react';
-import { ApiError, downloadPdfReport, getSiteVisitById } from '@/lib/api';
+import {
+  ApiError,
+  deleteSiteVisit,
+  downloadPdfReport,
+  getSiteVisitById,
+} from '@/lib/api';
 import {
   formatCurrencyINR,
   formatDisplayDate,
@@ -48,6 +55,7 @@ interface VisitDetailViewProps {
 }
 
 export function VisitDetailView({ id }: VisitDetailViewProps) {
+  const router = useRouter();
   const [visit, setVisit] = useState<SiteVisitDetail | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +63,9 @@ export function VisitDetailView({ id }: VisitDetailViewProps) {
   const [copiedMap, setCopiedMap] = useState<boolean>(false);
   const [downloadingPdf, setDownloadingPdf] = useState<boolean>(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState<boolean>(false);
+  const [deleting, setDeleting] = useState<boolean>(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [activePhotoUrl, setActivePhotoUrl] = useState<string | null>(null);
 
   const loadDetail = useCallback(async () => {
@@ -84,13 +95,16 @@ export function VisitDetailView({ id }: VisitDetailViewProps) {
   }, [loadDetail]);
 
   useEffect(() => {
-    if (!activePhotoUrl) return;
+    if (!activePhotoUrl && !confirmDeleteOpen) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setActivePhotoUrl(null);
+      if (e.key === 'Escape') {
+        if (activePhotoUrl) setActivePhotoUrl(null);
+        else if (!deleting) setConfirmDeleteOpen(false);
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [activePhotoUrl]);
+  }, [activePhotoUrl, confirmDeleteOpen, deleting]);
 
   const googleMapsUrl = visit
     ? resolveGoogleMapsUrl(
@@ -126,6 +140,22 @@ export function VisitDetailView({ id }: VisitDetailViewProps) {
     }
   }, [downloadingPdf, visit]);
 
+  const handleConfirmDelete = useCallback(async () => {
+    if (!visit || deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteSiteVisit(visit.id);
+      router.replace('/leads');
+      router.refresh();
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : 'Unable to delete this lead.'
+      );
+      setDeleting(false);
+    }
+  }, [deleting, router, visit]);
+
   return (
     <div className="space-y-4 px-4 pt-4 pb-4 sm:px-5 sm:pt-5 lg:space-y-5 lg:px-0 lg:pt-0">
       <div className="flex items-center justify-between gap-2.5">
@@ -150,21 +180,37 @@ export function VisitDetailView({ id }: VisitDetailViewProps) {
         </div>
 
         {visit && (
-          <button
-            type="button"
-            onClick={() => void handleDownloadPdf()}
-            disabled={downloadingPdf}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white shadow-card transition-colors hover:bg-brand-800 disabled:opacity-65 lg:px-4"
-            aria-label="Download lead PDF report"
-          >
-            {downloadingPdf ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            <span className="lg:hidden">PDF</span>
-            <span className="hidden lg:inline">Download PDF</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleDownloadPdf()}
+              disabled={downloadingPdf || deleting}
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-brand-700 px-3 py-2 text-xs font-semibold text-white shadow-card transition-colors hover:bg-brand-800 disabled:opacity-65 lg:px-4"
+              aria-label="Download lead PDF report"
+            >
+              {downloadingPdf ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span className="lg:hidden">PDF</span>
+              <span className="hidden lg:inline">Download PDF</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteError(null);
+                setConfirmDeleteOpen(true);
+              }}
+              disabled={downloadingPdf || deleting}
+              className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 shadow-field transition-colors hover:bg-red-50 disabled:opacity-65"
+              aria-label="Delete lead"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Delete</span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -466,6 +512,94 @@ export function VisitDetailView({ id }: VisitDetailViewProps) {
           </div>
         </div>
       ) : null}
+
+      <AnimatePresence>
+        {confirmDeleteOpen && visit && (
+          <motion.div
+            key="delete-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-modal-title"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+            onClick={() => {
+              if (!deleting) setConfirmDeleteOpen(false);
+            }}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 8 }}
+              transition={{ duration: 0.18, ease: FAST_EASE }}
+              className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-5 shadow-sheet space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600">
+                  <Trash2 className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <h2
+                    id="delete-modal-title"
+                    className="text-base font-bold text-gray-900"
+                  >
+                    Delete Lead?
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-gray-600">
+                    This will permanently delete{' '}
+                    <span className="font-semibold text-gray-900">
+                      {visit.property_name || 'this site visit'}
+                    </span>{' '}
+                    and all attached photographs. This action cannot be undone.
+                  </p>
+                </div>
+              </div>
+
+              {deleteError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
+                >
+                  <AlertCircle
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600"
+                    aria-hidden="true"
+                  />
+                  <span>{deleteError}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteOpen(false)}
+                  disabled={deleting}
+                  className="min-h-[44px] rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleConfirmDelete()}
+                  disabled={deleting}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-70"
+                >
+                  {deleting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      <span>Deleting...</span>
+                    </>
+                  ) : (
+                    <span>Delete</span>
+                  )}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {activePhotoUrl && (

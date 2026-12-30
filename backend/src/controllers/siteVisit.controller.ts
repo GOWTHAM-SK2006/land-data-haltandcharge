@@ -316,5 +316,37 @@ export function createSiteVisitController(deps: SiteVisitControllerDeps) {
         next(err);
       }
     },
+
+    async deleteSiteVisit(
+      req: Request,
+      res: Response,
+      next: NextFunction
+    ): Promise<void> {
+      try {
+        const id = req.params.id?.trim() ?? '';
+        if (!isValidUuid(id)) {
+          throw new AppError(400, 'Invalid site visit ID.');
+        }
+
+        const deleted = await deps.siteVisitService.deleteSiteVisit(id);
+        if (!deleted) {
+          throw new AppError(404, 'Site visit report not found.');
+        }
+
+        if (deleted.site_photos.length > 0) {
+          await deps.storageService
+            .deletePhotos(deleted.site_photos)
+            .catch(() => undefined);
+        }
+
+        res.status(200).json({
+          id: deleted.id,
+          deleted: true,
+          message: 'Site visit report deleted successfully.',
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
   };
 }

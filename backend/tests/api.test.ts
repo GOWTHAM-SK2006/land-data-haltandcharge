@@ -43,6 +43,9 @@ function makeStubStorage(overrides: Partial<StorageService> = {}): StorageServic
     async getPhoto() {
       return null;
     },
+    async deletePhotos() {
+      return undefined;
+    },
     ...overrides,
   };
 }
@@ -72,6 +75,9 @@ function makeStubVisits(
       return [];
     },
     async getSiteVisitById() {
+      return null;
+    },
+    async deleteSiteVisit() {
       return null;
     },
     ...overrides,
@@ -380,6 +386,47 @@ describe('Site Visit Tracker REST API', () => {
         `${baseUrl}/api/site-visits/${crypto.randomUUID()}`
       );
       assert.equal(missingRes.status, 404);
+    });
+  });
+
+  it('DELETE /api/site-visits/:id deletes a lead, removes its photos, and handles 400/404', async () => {
+    const id = crypto.randomUUID();
+    const deletedPhotoPaths: string[] = [];
+
+    const storageService = makeStubStorage({
+      async deletePhotos(paths) {
+        deletedPhotoPaths.push(...paths);
+      },
+    });
+    const siteVisitService = makeStubVisits({
+      async deleteSiteVisit(lookupId) {
+        if (lookupId === id) {
+          return { id, site_photos: [`${id}/front.jpg`] };
+        }
+        return null;
+      },
+    });
+
+    await withServer({ storageService, siteVisitService }, async (baseUrl) => {
+      const badRes = await fetch(`${baseUrl}/api/site-visits/not-a-uuid`, {
+        method: 'DELETE',
+      });
+      assert.equal(badRes.status, 400);
+
+      const missingRes = await fetch(
+        `${baseUrl}/api/site-visits/${crypto.randomUUID()}`,
+        { method: 'DELETE' }
+      );
+      assert.equal(missingRes.status, 404);
+
+      const okRes = await fetch(`${baseUrl}/api/site-visits/${id}`, {
+        method: 'DELETE',
+      });
+      assert.equal(okRes.status, 200);
+      const body = (await okRes.json()) as { id: string; deleted: boolean };
+      assert.equal(body.id, id);
+      assert.equal(body.deleted, true);
+      assert.deepEqual(deletedPhotoPaths, [`${id}/front.jpg`]);
     });
   });
 

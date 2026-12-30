@@ -20,6 +20,7 @@ export function createSiteVisitRouter(deps: SiteVisitControllerDeps): Router {
   router.get('/filter-options', controller.getFilterOptions);
   router.get('/:id/photos/:index', controller.getSiteVisitPhoto);
   router.get('/:id', controller.getSiteVisitById);
+  router.delete('/:id', controller.deleteSiteVisit);
   router.get('/', controller.listSiteVisits);
   router.post('/', controller.createSiteVisit);
 

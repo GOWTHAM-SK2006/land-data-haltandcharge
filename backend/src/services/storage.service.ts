@@ -92,6 +92,7 @@ export interface StorageService {
   ): Promise<UploadPhotosResult>;
   verifyPhotosExist(folderId: string, paths: string[]): Promise<boolean>;
   getPhoto(storagePath: string): Promise<StoredPhoto | null>;
+  deletePhotos(paths: string[]): Promise<void>;
 }
 
 function validateImageFiles(files: Express.Multer.File[]) {
@@ -349,5 +350,52 @@ export const supabaseStorageService: StorageService = {
       contentType: data.type || 'image/jpeg',
       data: buffer,
     };
+  },
+
+  async deletePhotos(paths: string[]): Promise<void> {
+    const safePaths = paths
+      .map((p) => p.trim())
+      .filter((p) => p && !p.includes('..'));
+
+    if (safePaths.length === 0) {
+      return;
+    }
+
+    const mode = getDatabaseMode();
+    if (mode === 'unconfigured') {
+      throw new AppError(
+        503,
+        'Database service is not configured yet. Set PGHOST/PGPORT/PGDATABASE/PGUSER/PGPASSWORD or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY.'
+      );
+    }
+
+    if (mode === 'postgres') {
+      await ensurePostgresSchema();
+      const pool = getPgPool();
+      try {
+        await pool.query(
+          'DELETE FROM public.site_visit_photos WHERE path = ANY($1::text[])',
+          [safePaths]
+        );
+      } catch (err) {
+        throw mapPgError(
+          err,
+          'Unable to remove photographs from PostgreSQL.'
+        );
+      }
+      return;
+    }
+
+    const supabase = getSupabaseClient();
+    const { error } = await supabase.storage
+      .from(env.storageBucket)
+      .remove(safePaths);
+
+    if (error) {
+      throw new AppError(
+        502,
+        'Unable to remove photographs from Supabase Storage.'
+      );
+    }
   },
 };
