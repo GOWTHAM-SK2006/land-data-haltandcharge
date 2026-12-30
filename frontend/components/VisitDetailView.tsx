@@ -27,6 +27,7 @@ import {
   formatDisplayDateTime,
 } from '@/lib/format';
 import { resolveGoogleMapsUrl } from '@/lib/maps';
+import { getPotentialScoreCategory } from '@/lib/potentialScore';
 import type { SiteVisitDetail } from '@/lib/types';
 
 const OsmMapPreview = dynamic(() => import('./OsmMapPreview'), {
@@ -231,6 +232,47 @@ export function VisitDetailView({ id }: VisitDetailViewProps) {
                 />
               )}
             </dl>
+          </section>
+
+          {/* Site Potential Score Card */}
+          <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-field space-y-2.5">
+            {(() => {
+              const score = Math.min(
+                100,
+                Math.max(0, Math.round(visit.site_potential_score ?? 50))
+              );
+              const category = getPotentialScoreCategory(score);
+              return (
+                <>
+                  <h3 className="text-sm font-bold text-gray-900">
+                    Site Potential Score (%)
+                  </h3>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-2xl font-bold tracking-tight text-gray-900 tabular-nums leading-none">
+                      {score}%
+                    </span>
+                    <span
+                      className={`inline-flex shrink-0 items-center rounded-full border px-3 py-1 text-xs font-semibold ${category.badgeClassName}`}
+                    >
+                      {category.label}
+                    </span>
+                  </div>
+                  <div
+                    className="h-2.5 w-full overflow-hidden rounded-full bg-gray-200"
+                    role="progressbar"
+                    aria-valuenow={score}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label={`Site Potential Score: ${score}%`}
+                  >
+                    <div
+                      className="h-full rounded-full bg-brand-700"
+                      style={{ width: `${score}%` }}
+                    />
+                  </div>
+                </>
+              );
+            })()}
           </section>
 
           {/* GPS Location Card (Leaflet OpenStreetMap preview + Google Maps link) */}

@@ -163,6 +163,35 @@ function normalizeCoordinate(
   return { value: Math.round(num * 1_000_000) / 1_000_000 };
 }
 
+function normalizePotentialScore(
+  raw: unknown
+): { value: number; error?: string } {
+  if (raw === undefined || raw === null || raw === '') {
+    return { value: 50 };
+  }
+
+  let parsed: number;
+  if (typeof raw === 'number') {
+    parsed = raw;
+  } else if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) {
+    parsed = Number.parseInt(raw.trim(), 10);
+  } else {
+    return {
+      value: 50,
+      error: 'Site Potential Score must be a whole number between 0 and 100.',
+    };
+  }
+
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) {
+    return {
+      value: 50,
+      error: 'Site Potential Score must be a whole number between 0 and 100.',
+    };
+  }
+
+  return { value: parsed };
+}
+
 export interface ValidatedSiteVisitInput {
   id: string;
   visit_date: string;
@@ -177,6 +206,7 @@ export interface ValidatedSiteVisitInput {
   site_photos: string[];
   remarks: string;
   rental_amount: number | null;
+  site_potential_score: number;
   photo_folder_id: string;
 }
 
@@ -194,6 +224,7 @@ const rawSubmissionSchema = z.object({
   site_photos: z.unknown(),
   remarks: z.unknown(),
   rental_amount: z.unknown().optional(),
+  site_potential_score: z.unknown().optional(),
 });
 
 export function validateSubmissionId(raw: unknown): string | undefined {
@@ -375,6 +406,10 @@ export function validateSiteVisitPayload(body: unknown): ValidatedSiteVisitInput
   const rentalResult = normalizeRentalAmount(input.rental_amount);
   if (rentalResult.error) fieldErrors.rental_amount = rentalResult.error;
 
+  // 11. Site Potential Score (0-100 integer, defaults to 50)
+  const scoreResult = normalizePotentialScore(input.site_potential_score);
+  if (scoreResult.error) fieldErrors.site_potential_score = scoreResult.error;
+
   if (Object.keys(fieldErrors).length > 0) {
     throw new AppError(
       400,
@@ -397,6 +432,7 @@ export function validateSiteVisitPayload(body: unknown): ValidatedSiteVisitInput
     site_photos: sitePhotos,
     remarks,
     rental_amount: rentalResult.value,
+    site_potential_score: scoreResult.value,
     photo_folder_id: photoFolderId,
   };
 }

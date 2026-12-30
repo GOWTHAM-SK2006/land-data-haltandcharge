@@ -39,4 +39,44 @@
   .field-label {
     @apply block text-sm font-semibold text-gray-900 tracking-[-0.01em];
   }
+
+  .potential-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 10px;
+    border-radius: 9999px;
+    accent-color: #15803d;
+    touch-action: pan-y;
+    cursor: pointer;
+  }
+
+  .potential-slider:focus-visible {
+    outline: 2px solid rgba(21, 128, 61, 0.35);
+    outline-offset: 4px;
+  }
+
+  .potential-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 26px;
+    width: 26px;
+    border-radius: 9999px;
+    background-color: #15803d;
+    border: 3px solid #ffffff;
+    box-shadow: 0 1px 4px rgba(17, 24, 39, 0.25), 0 0 0 1px rgba(21, 128, 61, 0.2);
+  }
+
+  .potential-slider::-moz-range-thumb {
+    height: 26px;
+    width: 26px;
+    border-radius: 9999px;
+    background-color: #15803d;
+    border: 3px solid #ffffff;
+    box-shadow: 0 1px 4px rgba(17, 24, 39, 0.25), 0 0 0 1px rgba(21, 128, 61, 0.2);
+  }
+
+  .potential-slider:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
 }

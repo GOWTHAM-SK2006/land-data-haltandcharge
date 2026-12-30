@@ -168,6 +168,7 @@ export function createSiteVisitController(deps: SiteVisitControllerDeps) {
           property_name: record.property_name,
           remarks: record.remarks,
           rental_amount: record.rental_amount,
+          site_potential_score: record.site_potential_score,
           created_at: record.created_at,
           photo_count: record.site_photos.length,
           photos: record.site_photos.map((_, index) => ({

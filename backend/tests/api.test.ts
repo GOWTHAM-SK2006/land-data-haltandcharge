@@ -271,6 +271,7 @@ describe('Site Visit Tracker REST API', () => {
       site_photos: [`${id}/front.jpg`],
       remarks: 'Main road facing corner plot.',
       rental_amount: 75000.5,
+      site_potential_score: 85,
       created_at: '2026-12-30T06:00:00.000Z',
     };
 
@@ -312,6 +313,7 @@ describe('Site Visit Tracker REST API', () => {
               photo_count: 1,
               remarks: record.remarks,
               rental_amount: record.rental_amount,
+              site_potential_score: record.site_potential_score,
               created_at: record.created_at,
             },
           ],
@@ -354,8 +356,10 @@ describe('Site Visit Tracker REST API', () => {
       assert.equal(detailRes.status, 200);
       const detailBody = (await detailRes.json()) as {
         id: string;
+        site_potential_score: number;
         photos: Array<{ index: number; url: string }>;
       };
+      assert.equal(detailBody.site_potential_score, 85);
       assert.equal(detailBody.photos[0].url, `/api/site-visits/${id}/photos/0`);
 
       const photoRes = await fetch(`${baseUrl}/api/site-visits/${id}/photos/0`);
@@ -461,6 +465,7 @@ describe('Site Visit Tracker REST API', () => {
             site_photos: [],
             remarks: '',
             rental_amount: '-500',
+            site_potential_score: 120,
           }),
         });
         assert.equal(badRes.status, 400);
@@ -475,6 +480,24 @@ describe('Site Visit Tracker REST API', () => {
         assert.ok(badBody.fieldErrors.site_photos);
         assert.ok(badBody.fieldErrors.remarks);
         assert.ok(badBody.fieldErrors.rental_amount);
+        assert.ok(badBody.fieldErrors.site_potential_score);
+
+        const floatRes = await fetch(`${baseUrl}/api/site-visits`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            submission_id: crypto.randomUUID(),
+            visit_date: '2026-12-30',
+            lead_owner: 'Rohan Sharma',
+            location: 'MG Road, Bengaluru',
+            google_maps_link:
+              'https://www.google.com/maps?q=12.971600,77.594600',
+            site_photos: [`${crypto.randomUUID()}/front.jpg`],
+            remarks: 'Float score check.',
+            site_potential_score: 50.5,
+          }),
+        });
+        assert.equal(floatRes.status, 400);
 
         const id = crypto.randomUUID();
         const okRes = await fetch(`${baseUrl}/api/site-visits`, {
@@ -493,6 +516,7 @@ describe('Site Visit Tracker REST API', () => {
             site_photos: [`${id}/front.jpg`],
             remarks: 'Corner plot with 40 ft road access.',
             rental_amount: '75,500.50',
+            site_potential_score: 82,
           }),
         });
         assert.equal(okRes.status, 201);
@@ -509,6 +533,7 @@ describe('Site Visit Tracker REST API', () => {
         assert.equal(saved.longitude, 77.5946);
         assert.equal(saved.mobile_number, '+919876543210');
         assert.equal(saved.rental_amount, 75500.5);
+        assert.equal(saved.site_potential_score, 82);
       }
     );
   });

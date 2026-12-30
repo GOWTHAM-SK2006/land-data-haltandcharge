@@ -36,6 +36,7 @@ export interface SiteVisitRecord {
   site_photos: string[];
   remarks: string;
   rental_amount: number | null;
+  site_potential_score: number;
   created_at: string;
 }
 
@@ -53,6 +54,7 @@ export interface SiteVisitListItem {
   photo_count: number;
   remarks: string;
   rental_amount: number | null;
+  site_potential_score: number;
   created_at: string;
 }
 
@@ -114,6 +116,11 @@ function mapRowToRecord(row: Record<string, unknown>): SiteVisitRecord {
     site_photos: toStringArray(row.site_photos),
     remarks: String(row.remarks ?? ''),
     rental_amount: toNullableNumber(row.rental_amount),
+    site_potential_score: (() => {
+      const score = toNullableNumber(row.site_potential_score);
+      if (score === null) return 50;
+      return Math.min(100, Math.max(0, Math.round(score)));
+    })(),
     created_at: toIsoString(row.created_at as Date | string),
   };
 }
@@ -133,6 +140,7 @@ function toListItem(record: SiteVisitRecord): SiteVisitListItem {
     photo_count: record.site_photos.length,
     remarks: record.remarks,
     rental_amount: record.rental_amount,
+    site_potential_score: record.site_potential_score,
     created_at: record.created_at,
   };
 }
@@ -173,8 +181,9 @@ export const supabaseSiteVisitService: SiteVisitService = {
             property_name,
             site_photos,
             remarks,
-            rental_amount
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13)
+            rental_amount,
+            site_potential_score
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14)
           RETURNING id, visit_date::text AS visit_date, created_at`,
           [
             input.id,
@@ -190,6 +199,7 @@ export const supabaseSiteVisitService: SiteVisitService = {
             JSON.stringify(input.site_photos),
             input.remarks,
             input.rental_amount,
+            input.site_potential_score,
           ]
         );
 
@@ -230,6 +240,7 @@ export const supabaseSiteVisitService: SiteVisitService = {
       site_photos: input.site_photos,
       remarks: input.remarks,
       rental_amount: input.rental_amount,
+      site_potential_score: input.site_potential_score,
     };
 
     const { data, error } = await supabase
@@ -407,6 +418,7 @@ export const supabaseSiteVisitService: SiteVisitService = {
               site_photos,
               remarks,
               rental_amount,
+              site_potential_score,
               created_at
             FROM public.site_visits
             ORDER BY created_at DESC, id DESC
@@ -439,7 +451,7 @@ export const supabaseSiteVisitService: SiteVisitService = {
     const { data, error, count } = await supabase
       .from('site_visits')
       .select(
-        'id, visit_date, lead_owner, location, google_maps_link, latitude, longitude, customer_name, mobile_number, property_name, site_photos, remarks, rental_amount, created_at',
+        'id, visit_date, lead_owner, location, google_maps_link, latitude, longitude, customer_name, mobile_number, property_name, site_photos, remarks, rental_amount, site_potential_score, created_at',
         { count: 'exact' }
       )
       .order('created_at', { ascending: false })
@@ -491,6 +503,7 @@ export const supabaseSiteVisitService: SiteVisitService = {
             site_photos,
             remarks,
             rental_amount,
+            site_potential_score,
             created_at
           FROM public.site_visits
           WHERE id = $1`,
@@ -510,7 +523,7 @@ export const supabaseSiteVisitService: SiteVisitService = {
     const { data, error } = await supabase
       .from('site_visits')
       .select(
-        'id, visit_date, lead_owner, location, google_maps_link, latitude, longitude, customer_name, mobile_number, property_name, site_photos, remarks, rental_amount, created_at'
+        'id, visit_date, lead_owner, location, google_maps_link, latitude, longitude, customer_name, mobile_number, property_name, site_photos, remarks, rental_amount, site_potential_score, created_at'
       )
       .eq('id', id)
       .maybeSingle();

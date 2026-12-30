@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { GpsLocationField } from './GpsLocationField';
 import { PhotoUploadField } from './PhotoUploadField';
+import { PotentialScoreField } from './PotentialScoreField';
 import { SubmissionSuccess } from './SubmissionSuccess';
 import { ApiError, submitSiteVisit, uploadSitePhotos } from '@/lib/api';
 import { compressImageIfNeeded } from '@/lib/imageCompression';
@@ -45,6 +46,7 @@ function createEmptyValues(visitDate = ''): SiteVisitFormValues {
     property_name: '',
     remarks: '',
     rental_amount: '',
+    site_potential_score: 50,
   };
 }
 
@@ -59,6 +61,7 @@ const FIELD_ORDER: FieldName[] = [
   'site_photos',
   'remarks',
   'rental_amount',
+  'site_potential_score',
 ];
 
 export function SiteVisitForm() {
@@ -234,6 +237,7 @@ export function SiteVisitForm() {
           site_photos: photoPaths,
           remarks: values.remarks.trim(),
           rental_amount: cleanedRental || null,
+          site_potential_score: values.site_potential_score,
         });
 
         setConfirmation({
@@ -625,6 +629,16 @@ export function SiteVisitForm() {
             />
           )}
         </div>
+
+        {/* 11. Site Potential Score (%) */}
+        <PotentialScoreField
+          value={values.site_potential_score}
+          error={errors.site_potential_score}
+          disabled={isBusy}
+          onChange={(nextScore) =>
+            updateField('site_potential_score', nextScore)
+          }
+        />
       </div>
 
       {/* Submit action sits cleanly in normal flow above the fixed bottom navigation bar */}

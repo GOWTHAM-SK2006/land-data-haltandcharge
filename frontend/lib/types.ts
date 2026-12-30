@@ -17,6 +17,7 @@ export interface SiteVisitFormValues {
   property_name: string;
   remarks: string;
   rental_amount: string;
+  site_potential_score: number;
 }
 
 export type FieldName =
@@ -29,7 +30,8 @@ export type FieldName =
   | 'property_name'
   | 'site_photos'
   | 'remarks'
-  | 'rental_amount';
+  | 'rental_amount'
+  | 'site_potential_score';
 
 export type SiteVisitFormErrors = Partial<Record<FieldName, string>>;
 
@@ -52,6 +54,7 @@ export interface SubmitSiteVisitPayload {
   site_photos: string[];
   remarks: string;
   rental_amount: string | null;
+  site_potential_score: number;
 }
 
 export interface SubmitSiteVisitResponse {
@@ -88,6 +91,7 @@ export interface SiteVisitListItem {
   photo_count: number;
   remarks: string;
   rental_amount: number | null;
+  site_potential_score: number;
   created_at: string;
 }
 

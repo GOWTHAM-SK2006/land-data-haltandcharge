@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS public.site_visits (
   site_photos JSONB NOT NULL DEFAULT '[]'::jsonb,
   remarks TEXT NOT NULL,
   rental_amount NUMERIC(12, 2) NULL,
+  site_potential_score INTEGER NOT NULL DEFAULT 50,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
@@ -30,6 +31,8 @@ CREATE TABLE IF NOT EXISTS public.site_visits (
     CHECK (longitude IS NULL OR (longitude >= -180 AND longitude <= 180)),
   CONSTRAINT site_visits_rental_non_negative
     CHECK (rental_amount IS NULL OR rental_amount >= 0),
+  CONSTRAINT site_visits_potential_score_range
+    CHECK (site_potential_score >= 0 AND site_potential_score <= 100),
   CONSTRAINT site_visits_photos_non_empty_array
     CHECK (
       jsonb_typeof(site_photos) = 'array'
@@ -43,6 +46,23 @@ CREATE TABLE IF NOT EXISTS public.site_visits (
       AND btrim(remarks) <> ''
     )
 );
+
+ALTER TABLE public.site_visits
+  ADD COLUMN IF NOT EXISTS site_potential_score INTEGER NOT NULL DEFAULT 50;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'site_visits_potential_score_range'
+  ) THEN
+    ALTER TABLE public.site_visits
+      ADD CONSTRAINT site_visits_potential_score_range
+      CHECK (site_potential_score >= 0 AND site_potential_score <= 100);
+  END IF;
+END;
+$$;
 
 -- Index for chronological queries if needed later
 CREATE INDEX IF NOT EXISTS idx_site_visits_visit_date
