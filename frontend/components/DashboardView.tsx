@@ -182,7 +182,7 @@ export function DashboardView() {
           </h2>
           {totalCount > 0 && (
             <Link
-              href="/reports"
+              href="/leads"
               className="inline-flex items-center gap-0.5 text-xs font-semibold text-brand-700 hover:text-brand-800"
             >
               <span>View all</span>

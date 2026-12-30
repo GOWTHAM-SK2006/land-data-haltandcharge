@@ -11,8 +11,10 @@ import {
   Check,
   Copy,
   ExternalLink,
+  FileDown,
   FileText,
   IndianRupee,
+  Loader2,
   MapPin,
   Phone,
   RefreshCw,
@@ -20,7 +22,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { ApiError, getSiteVisitById } from '@/lib/api';
+import { ApiError, downloadPdfReport, getSiteVisitById } from '@/lib/api';
 import {
   formatCurrencyINR,
   formatDisplayDate,
@@ -49,6 +51,8 @@ export function VisitDetailView({ id }: VisitDetailViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState<boolean>(false);
   const [copiedMap, setCopiedMap] = useState<boolean>(false);
+  const [downloadingPdf, setDownloadingPdf] = useState<boolean>(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const [activePhotoUrl, setActivePhotoUrl] = useState<string | null>(null);
 
   const loadDetail = useCallback(async () => {
@@ -96,27 +100,71 @@ export function VisitDetailView({ id }: VisitDetailViewProps) {
     }
   }, [googleMapsUrl]);
 
+  const handleDownloadPdf = useCallback(async () => {
+    if (!visit || downloadingPdf) return;
+    setDownloadingPdf(true);
+    setPdfError(null);
+    try {
+      await downloadPdfReport({ type: 'lead', id: visit.id });
+    } catch (err) {
+      setPdfError(
+        err instanceof Error ? err.message : 'Unable to generate PDF report.'
+      );
+    } finally {
+      setDownloadingPdf(false);
+    }
+  }, [downloadingPdf, visit]);
+
   return (
     <div className="space-y-4 px-4 pt-4 pb-4 sm:px-5 sm:pt-5">
-      <div className="flex items-center gap-2.5">
-        <Link
-          href="/reports"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 shadow-field hover:bg-gray-50"
-          aria-label="Back to reports"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        </Link>
-        <div className="min-w-0">
-          <h1 className="truncate text-[17px] font-bold tracking-tight text-gray-900">
-            Visit Details
-          </h1>
-          {visit && (
-            <p className="truncate text-[11px] font-medium text-gray-500">
-              Submitted {formatDisplayDateTime(visit.created_at)}
-            </p>
-          )}
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Link
+            href="/leads"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 shadow-field hover:bg-gray-50"
+            aria-label="Back to leads"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="truncate text-[17px] font-bold tracking-tight text-gray-900">
+              Lead Details
+            </h1>
+            {visit && (
+              <p className="truncate text-[11px] font-medium text-gray-500">
+                Submitted {formatDisplayDateTime(visit.created_at)}
+              </p>
+            )}
+          </div>
         </div>
+
+        {visit && (
+          <button
+            type="button"
+            onClick={() => void handleDownloadPdf()}
+            disabled={downloadingPdf}
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white shadow-field hover:bg-brand-800 disabled:opacity-65"
+            aria-label="Download lead PDF report"
+          >
+            {downloadingPdf ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>PDF</span>
+          </button>
+        )}
       </div>
+
+      {pdfError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
+        >
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" aria-hidden="true" />
+          <span>{pdfError}</span>
+        </div>
+      )}
 
       {loading ? (
         <div className="space-y-3">
@@ -146,10 +194,10 @@ export function VisitDetailView({ id }: VisitDetailViewProps) {
               </button>
             )}
             <Link
-              href="/reports"
+              href="/leads"
               className="inline-flex min-h-[40px] items-center rounded-xl bg-brand-700 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-800"
             >
-              Back to Reports
+              Back to Leads
             </Link>
           </div>
         </div>

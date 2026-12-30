@@ -15,8 +15,9 @@ export function createSiteVisitRouter(deps: SiteVisitControllerDeps): Router {
     controller.uploadPhotos
   );
 
-  // Register static /summary route before /:id so Express never treats it as a UUID
+  // Register static routes before /:id so Express never treats them as a UUID
   router.get('/summary', controller.getSummary);
+  router.get('/filter-options', controller.getFilterOptions);
   router.get('/:id/photos/:index', controller.getSiteVisitPhoto);
   router.get('/:id', controller.getSiteVisitById);
   router.get('/', controller.listSiteVisits);

@@ -7,13 +7,32 @@ import {
   validateSubmissionId,
 } from '../services/validation.service';
 import type { StorageService } from '../services/storage.service';
-import type { SiteVisitService } from '../services/siteVisit.service';
+import type {
+  PotentialBand,
+  SiteVisitService,
+  SiteVisitSort,
+} from '../services/siteVisit.service';
 import { AppError } from '../middleware/errorHandler';
 
 export interface SiteVisitControllerDeps {
   storageService: StorageService;
   siteVisitService: SiteVisitService;
 }
+
+const VALID_POTENTIAL_BANDS = new Set<PotentialBand>([
+  'high',
+  'medium',
+  'low',
+  'very_low',
+]);
+
+const VALID_SORTS = new Set<SiteVisitSort>([
+  'newest',
+  'oldest',
+  'rental_desc',
+  'rental_asc',
+  'score_desc',
+]);
 
 function getUtcToday(): string {
   return new Date().toISOString().slice(0, 10);
@@ -31,6 +50,17 @@ function parsePositiveInt(
   const value = Number.parseInt(raw.trim(), 10);
   if (!Number.isFinite(value)) return fallback;
   return Math.min(max, Math.max(min, value));
+}
+
+function parseOptionalNumber(raw: unknown): number | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw.trim().replace(/,/g, '');
+  if (!cleaned) return undefined;
+  const num = Number(cleaned);
+  if (!Number.isFinite(num) || num < 0) {
+    throw new AppError(400, 'Rental amount filter must be a non-negative number.');
+  }
+  return num;
 }
 
 export function createSiteVisitController(deps: SiteVisitControllerDeps) {
@@ -120,6 +150,19 @@ export function createSiteVisitController(deps: SiteVisitControllerDeps) {
       }
     },
 
+    async getFilterOptions(
+      _req: Request,
+      res: Response,
+      next: NextFunction
+    ): Promise<void> {
+      try {
+        const options = await deps.siteVisitService.getFilterOptions();
+        res.status(200).json(options);
+      } catch (err) {
+        next(err);
+      }
+    },
+
     async listSiteVisits(
       req: Request,
       res: Response,
@@ -129,10 +172,65 @@ export function createSiteVisitController(deps: SiteVisitControllerDeps) {
         const limit = parsePositiveInt(req.query.limit, 20, 1, 100);
         const offset = parsePositiveInt(req.query.offset, 0, 0, 100_000);
 
+        const search =
+          typeof req.query.search === 'string' && req.query.search.trim()
+            ? req.query.search.trim().slice(0, 150)
+            : undefined;
+        const leadOwner =
+          typeof req.query.lead_owner === 'string' &&
+          req.query.lead_owner.trim()
+            ? req.query.lead_owner.trim().slice(0, 150)
+            : undefined;
+        const location =
+          typeof req.query.location === 'string' && req.query.location.trim()
+            ? req.query.location.trim().slice(0, 200)
+            : undefined;
+
+        const rawFrom =
+          typeof req.query.date_from === 'string'
+            ? req.query.date_from.trim()
+            : '';
+        const rawTo =
+          typeof req.query.date_to === 'string' ? req.query.date_to.trim() : '';
+        if (rawFrom && !isValidCalendarDate(rawFrom)) {
+          throw new AppError(400, 'Invalid From Date format (use YYYY-MM-DD).');
+        }
+        if (rawTo && !isValidCalendarDate(rawTo)) {
+          throw new AppError(400, 'Invalid To Date format (use YYYY-MM-DD).');
+        }
+
+        const rawPotential =
+          typeof req.query.potential === 'string'
+            ? (req.query.potential.trim() as PotentialBand)
+            : undefined;
+        const potential =
+          rawPotential && VALID_POTENTIAL_BANDS.has(rawPotential)
+            ? rawPotential
+            : undefined;
+
+        const minRental = parseOptionalNumber(req.query.min_rental);
+        const maxRental = parseOptionalNumber(req.query.max_rental);
+
+        const rawSort =
+          typeof req.query.sort === 'string'
+            ? (req.query.sort.trim() as SiteVisitSort)
+            : 'newest';
+        const sort = VALID_SORTS.has(rawSort) ? rawSort : 'newest';
+
         const result = await deps.siteVisitService.listSiteVisits({
+          search,
+          lead_owner: leadOwner,
+          location,
+          date_from: rawFrom || undefined,
+          date_to: rawTo || undefined,
+          potential,
+          min_rental: minRental,
+          max_rental: maxRental,
+          sort,
           limit,
           offset,
         });
+
         res.status(200).json(result);
       } catch (err) {
         next(err);

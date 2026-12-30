@@ -1,7 +1,10 @@
 import type {
+  ReportType,
   SiteVisitDetail,
+  SiteVisitFilterOptions,
   SiteVisitFormErrors,
   SiteVisitListResponse,
+  SiteVisitQueryParams,
   SiteVisitSummary,
   SubmitSiteVisitPayload,
   SubmitSiteVisitResponse,
@@ -146,17 +149,43 @@ export async function getSiteVisitSummary(
   return (await response.json()) as SiteVisitSummary;
 }
 
-export async function listSiteVisits(options: {
-  limit?: number;
-  offset?: number;
-} = {}): Promise<SiteVisitListResponse> {
+export async function getSiteVisitFilterOptions(): Promise<SiteVisitFilterOptions> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/site-visits/filter-options`, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ApiError(0, 'Unable to reach the server to load filter options.');
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as SiteVisitFilterOptions;
+}
+
+export async function listSiteVisits(
+  options: SiteVisitQueryParams = {}
+): Promise<SiteVisitListResponse> {
   const params = new URLSearchParams();
-  if (options.limit !== undefined) {
-    params.set('limit', String(options.limit));
-  }
-  if (options.offset !== undefined) {
-    params.set('offset', String(options.offset));
-  }
+  if (options.search?.trim()) params.set('search', options.search.trim());
+  if (options.lead_owner?.trim())
+    params.set('lead_owner', options.lead_owner.trim());
+  if (options.date_from?.trim())
+    params.set('date_from', options.date_from.trim());
+  if (options.date_to?.trim()) params.set('date_to', options.date_to.trim());
+  if (options.potential) params.set('potential', options.potential);
+  if (options.min_rental?.trim())
+    params.set('min_rental', options.min_rental.trim());
+  if (options.max_rental?.trim())
+    params.set('max_rental', options.max_rental.trim());
+  if (options.location?.trim()) params.set('location', options.location.trim());
+  if (options.sort) params.set('sort', options.sort);
+  if (options.limit !== undefined) params.set('limit', String(options.limit));
+  if (options.offset !== undefined) params.set('offset', String(options.offset));
 
   let response: Response;
   try {
@@ -165,10 +194,7 @@ export async function listSiteVisits(options: {
       cache: 'no-store',
     });
   } catch {
-    throw new ApiError(
-      0,
-      'Unable to reach the server to load site visits.'
-    );
+    throw new ApiError(0, 'Unable to reach the server to load leads.');
   }
 
   if (!response.ok) {
@@ -176,6 +202,58 @@ export async function listSiteVisits(options: {
   }
 
   return (await response.json()) as SiteVisitListResponse;
+}
+
+export async function downloadPdfReport(options: {
+  type: ReportType;
+  id?: string;
+  date_from?: string;
+  date_to?: string;
+  lead_owner?: string;
+  location?: string;
+}): Promise<string> {
+  const params = new URLSearchParams({ type: options.type });
+  if (options.id?.trim()) params.set('id', options.id.trim());
+  if (options.date_from?.trim())
+    params.set('date_from', options.date_from.trim());
+  if (options.date_to?.trim()) params.set('date_to', options.date_to.trim());
+  if (options.lead_owner?.trim())
+    params.set('lead_owner', options.lead_owner.trim());
+  if (options.location?.trim()) params.set('location', options.location.trim());
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/reports/pdf?${params}`, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      'Unable to reach the server to generate the PDF report.'
+    );
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const filename = match?.[1] || `halt-and-charge-report-${options.type}.pdf`;
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+
+  return filename;
 }
 
 export async function getSiteVisitById(id: string): Promise<SiteVisitDetail> {

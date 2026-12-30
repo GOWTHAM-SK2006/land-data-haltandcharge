@@ -1,10 +1,10 @@
 import { AppShell } from '@/components/AppShell';
-import { ReportsView } from '@/components/ReportsView';
+import { ReportsPdfView } from '@/components/ReportsPdfView';
 
 export default function ReportsPage() {
   return (
     <AppShell>
-      <ReportsView />
+      <ReportsPdfView />
     </AppShell>
   );
 }

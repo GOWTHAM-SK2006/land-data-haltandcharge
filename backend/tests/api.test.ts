@@ -62,8 +62,14 @@ function makeStubVisits(
         totalRentalAmount: 0,
       };
     },
+    async getFilterOptions() {
+      return { owners: [], locations: [] };
+    },
     async listSiteVisits({ limit, offset }) {
       return { items: [], total: 0, limit, offset, hasMore: false };
+    },
+    async getSiteVisitsForReport() {
+      return [];
     },
     async getSiteVisitById() {
       return null;
@@ -374,6 +380,112 @@ describe('Site Visit Tracker REST API', () => {
         `${baseUrl}/api/site-visits/${crypto.randomUUID()}`
       );
       assert.equal(missingRes.status, 404);
+    });
+  });
+
+  it('supports filter-options, combined search/filter/sort params, and PDF report generation', async () => {
+    const id = crypto.randomUUID();
+    const record: SiteVisitRecord = {
+      id,
+      visit_date: '2026-12-30',
+      lead_owner: 'Rohan Sharma',
+      location: 'Medavakkam, Chennai',
+      google_maps_link: 'https://www.google.com/maps?q=12.918397,80.194948',
+      latitude: 12.918397,
+      longitude: 80.194948,
+      customer_name: 'Ananya Nair',
+      mobile_number: '9876543210',
+      property_name: 'Green Valley Hotel',
+      site_photos: [`${id}/front.jpg`],
+      remarks: 'Excellent EV charging visibility on main road.',
+      rental_amount: 75000,
+      site_potential_score: 88,
+      created_at: '2026-12-30T06:00:00.000Z',
+    };
+
+    const capturedFilters: unknown[] = [];
+    const storageService = makeStubStorage({
+      async getPhoto(photoPath) {
+        if (photoPath === `${id}/front.jpg`) {
+          // Use a valid 1x1 PNG encoded buffer for PDFKit embedding test
+          const png1x1 = Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+            'base64'
+          );
+          return { contentType: 'image/png', data: png1x1 };
+        }
+        return null;
+      },
+    });
+
+    const siteVisitService = makeStubVisits({
+      async getFilterOptions() {
+        return {
+          owners: ['Rohan Sharma'],
+          locations: ['Medavakkam, Chennai'],
+        };
+      },
+      async listSiteVisits(options) {
+        capturedFilters.push(options);
+        return { items: [], total: 0, limit: options.limit, offset: options.offset, hasMore: false };
+      },
+      async getSiteVisitsForReport(filters) {
+        if (filters.lead_owner === 'Nobody') return [];
+        return [record];
+      },
+    });
+
+    await withServer({ storageService, siteVisitService }, async (baseUrl) => {
+      const optsRes = await fetch(`${baseUrl}/api/site-visits/filter-options`);
+      assert.equal(optsRes.status, 200);
+      assert.deepEqual(await optsRes.json(), {
+        owners: ['Rohan Sharma'],
+        locations: ['Medavakkam, Chennai'],
+      });
+
+      const listRes = await fetch(
+        `${baseUrl}/api/site-visits?search=Green&lead_owner=Rohan+Sharma&date_from=2026-12-01&date_to=2026-12-31&potential=high&min_rental=10000&max_rental=90000&location=Chennai&sort=score_desc&limit=10&offset=0`
+      );
+      assert.equal(listRes.status, 200);
+      const parsed = capturedFilters[0] as Record<string, unknown>;
+      assert.equal(parsed.search, 'Green');
+      assert.equal(parsed.lead_owner, 'Rohan Sharma');
+      assert.equal(parsed.date_from, '2026-12-01');
+      assert.equal(parsed.date_to, '2026-12-31');
+      assert.equal(parsed.potential, 'high');
+      assert.equal(parsed.min_rental, 10000);
+      assert.equal(parsed.max_rental, 90000);
+      assert.equal(parsed.location, 'Chennai');
+      assert.equal(parsed.sort, 'score_desc');
+
+      const pdfRes = await fetch(`${baseUrl}/api/reports/pdf?type=lead&id=${id}`);
+      assert.equal(pdfRes.status, 200);
+      assert.equal(pdfRes.headers.get('content-type'), 'application/pdf');
+      assert.match(
+        pdfRes.headers.get('content-disposition') ?? '',
+        /^attachment; filename="halt-and-charge-lead-.*\.pdf"$/
+      );
+      const pdfBytes = Buffer.from(await pdfRes.arrayBuffer());
+      assert.equal(pdfBytes.subarray(0, 5).toString('ascii'), '%PDF-');
+
+      const allPdfRes = await fetch(`${baseUrl}/api/reports/pdf?type=all`);
+      assert.equal(allPdfRes.status, 200);
+      assert.equal(
+        Buffer.from(await allPdfRes.arrayBuffer())
+          .subarray(0, 5)
+          .toString('ascii'),
+        '%PDF-'
+      );
+
+      const emptyPdfRes = await fetch(
+        `${baseUrl}/api/reports/pdf?type=owner&lead_owner=Nobody`
+      );
+      assert.equal(emptyPdfRes.status, 404);
+
+      const badRangeRes = await fetch(
+        `${baseUrl}/api/reports/pdf?type=date_range&date_from=2026-12-31&date_to=2026-12-01`
+      );
+      assert.equal(badRangeRes.status, 400);
     });
   });
 

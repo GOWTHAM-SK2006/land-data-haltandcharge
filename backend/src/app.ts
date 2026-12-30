@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { env, getDatabaseMode, normalizeOrigin } from './config/env';
 import { createSiteVisitRouter } from './routes/siteVisit.routes';
+import { createReportRouter } from './routes/report.routes';
 import {
   errorHandler,
   notFoundHandler,
@@ -76,11 +77,22 @@ export function createApp(deps: AppDependencies = {}): Express {
     });
   });
 
+  const storageService = deps.storageService ?? supabaseStorageService;
+  const siteVisitService = deps.siteVisitService ?? supabaseSiteVisitService;
+
   app.use(
     '/api/site-visits',
     createSiteVisitRouter({
-      storageService: deps.storageService ?? supabaseStorageService,
-      siteVisitService: deps.siteVisitService ?? supabaseSiteVisitService,
+      storageService,
+      siteVisitService,
+    })
+  );
+
+  app.use(
+    '/api/reports',
+    createReportRouter({
+      storageService,
+      siteVisitService,
     })
   );
 

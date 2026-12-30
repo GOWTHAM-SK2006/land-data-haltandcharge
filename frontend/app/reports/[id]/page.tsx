@@ -1,16 +1,10 @@
-import { AppShell } from '@/components/AppShell';
-import { VisitDetailView } from '@/components/VisitDetailView';
+import { redirect } from 'next/navigation';
 
-export default async function ReportDetailPage({
+export default async function LegacyReportDetailRedirect({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-
-  return (
-    <AppShell>
-      <VisitDetailView id={id} />
-    </AppShell>
-  );
+  redirect(`/leads/${encodeURIComponent(id)}`);
 }

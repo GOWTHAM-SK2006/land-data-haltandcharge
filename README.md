@@ -111,9 +111,10 @@ npm run start
 | Route | Description |
 | --- | --- |
 | `/` | Halt & Charge mobile dashboard (Welcome, 4 live KPI cards, `+ New Site Visit`, latest 5 visits) |
-| `/new` | Existing 10-field Site Visit Form (unchanged fields, OpenStreetMap GPS, camera/gallery upload) |
-| `/reports` | Submitted site visit reports list with pagination |
-| `/reports/[id]` | Full visit details with OpenStreetMap preview and photo gallery |
+| `/leads` | Leads management — search, combined filters, sorting, pagination, and Lead cards |
+| `/leads/[id]` | Full Lead details with OpenStreetMap preview, Google Maps actions, photos, Potential Score, and PDF download |
+| `/new` | Existing Site Visit Form (10 fields + Site Potential Score %, dual GPS selector, Leaflet preview, photo upload) |
+| `/reports` | Branded PDF report generator (Individual Lead, Single Visit, Date Range, Owner-wise, Location-wise, All Visits) |
 
 ### Express REST API
 
@@ -121,11 +122,13 @@ npm run start
 | --- | --- | --- |
 | `GET` | `/api/health` | Health check and database mode (`postgres`, `supabase-sdk`, `unconfigured`) |
 | `GET` | `/api/site-visits/summary?today=YYYY-MM-DD` | Live KPI totals (`totalSiteVisits`, `todaysVisits`, `totalProperties`, `totalRentalAmount`) |
-| `GET` | `/api/site-visits?limit=5&offset=0` | Paginated submitted site visits (newest first) |
+| `GET` | `/api/site-visits/filter-options` | Distinct sorted Lead Owners and Locations from real records |
+| `GET` | `/api/site-visits` | Search, combined filters (`lead_owner`, `date_from`, `date_to`, `potential`, `min_rental`, `max_rental`, `location`), sorting, and pagination |
 | `GET` | `/api/site-visits/:id` | Single site visit detail record with `/api/site-visits/:id/photos/:index` URLs |
 | `GET` | `/api/site-visits/:id/photos/:index` | Streams validated photo bytes securely from PostgreSQL or Supabase Storage |
+| `GET` | `/api/reports/pdf` | Generates branded Halt & Charge PDF reports (`type=lead\|single\|date_range\|owner\|location\|all`) with embedded photos |
 | `POST` | `/api/site-visits/upload-photos` | Multipart upload (`photos`, optional `submissionId`) with MIME and magic-byte validation |
-| `POST` | `/api/site-visits` | Validates all 10 form fields, verifies uploaded photos exist, inserts into `site_visits`, and returns the confirmed `id` |
+| `POST` | `/api/site-visits` | Validates all fields, verifies uploaded photos exist, inserts into `site_visits`, and returns the confirmed `id` |
 
 ## 5. Verification Commands
 

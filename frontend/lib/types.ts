@@ -109,3 +109,39 @@ export interface SiteVisitDetail extends SiteVisitListItem {
     url: string;
   }>;
 }
+
+export type PotentialBand = 'high' | 'medium' | 'low' | 'very_low';
+
+export type SiteVisitSort =
+  | 'newest'
+  | 'oldest'
+  | 'rental_desc'
+  | 'rental_asc'
+  | 'score_desc';
+
+export interface SiteVisitFilterOptions {
+  owners: string[];
+  locations: string[];
+}
+
+export interface SiteVisitQueryParams {
+  search?: string;
+  lead_owner?: string;
+  date_from?: string;
+  date_to?: string;
+  potential?: PotentialBand;
+  min_rental?: string;
+  max_rental?: string;
+  location?: string;
+  sort?: SiteVisitSort;
+  limit?: number;
+  offset?: number;
+}
+
+export type ReportType =
+  | 'lead'
+  | 'single'
+  | 'date_range'
+  | 'owner'
+  | 'location'
+  | 'all';
